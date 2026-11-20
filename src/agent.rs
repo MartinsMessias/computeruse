@@ -131,6 +131,26 @@ pub enum AgentAction {
         #[serde(default)]
         timeout_ms: Option<u64>,
     },
+    /// Navigate the active browser (or launch default browser) to a URL or search query
+    BrowserNavigate {
+        url: String,
+        #[serde(default)]
+        new_tab: Option<bool>,
+    },
+    /// Perform a web search in the browser using Google, Bing, DuckDuckGo, GitHub, YouTube, or Wikipedia
+    BrowserSearch {
+        query: String,
+        #[serde(default)]
+        engine: Option<String>,
+        #[serde(default)]
+        new_tab: Option<bool>,
+    },
+    /// Execute a browser tab or history control action (new_tab, close_tab, next_tab, prev_tab, select_tab, back, forward, reload, find)
+    BrowserAction {
+        browser_action: String,
+        #[serde(default)]
+        tab_index: Option<u32>,
+    },
     /// Mission completed successfully
     Done { summary: String },
     /// Mission failed
@@ -654,6 +674,24 @@ impl AgentEnvironment {
                 });
             }
 
+            AgentAction::BrowserNavigate { url, new_tab } => {
+                let st = crate::browser::navigate(&url, new_tab.unwrap_or(false), 1800)?;
+                message = format!("Navigated {} (HWND={}) to '{}'", st.browser_name, st.hwnd, url);
+                skip_settle = true;
+            }
+
+            AgentAction::BrowserSearch { query, engine, new_tab } => {
+                let st = crate::browser::search_web(&query, engine.as_deref(), new_tab.unwrap_or(false))?;
+                message = format!("Searched '{}' on {} in {}", query, engine.unwrap_or_else(|| "google".into()), st.browser_name);
+                skip_settle = true;
+            }
+
+            AgentAction::BrowserAction { browser_action, tab_index } => {
+                let st = crate::browser::browser_action(&browser_action, tab_index)?;
+                message = format!("Executed browser action '{}' on {} (title: '{}')", browser_action, st.browser_name, st.window_title);
+                skip_settle = true;
+            }
+
             AgentAction::Done { summary } => {
                 message = format!("MISSION ACCOMPLISHED: {}", summary);
                 is_terminal = true;
@@ -861,6 +899,28 @@ impl AgentAction {
                     "wait_for_change" | "waitforchange" => {
                         let timeout_ms = obj.get("timeout_ms").or_else(|| obj.get("ms")).and_then(|v| v.as_u64()).unwrap_or(2000);
                         return Ok(AgentAction::WaitForChange { timeout_ms });
+                    }
+                    "browser_navigate" | "browsernavigate" | "navigate" | "goto" => {
+                        let url = obj.get("url").or_else(|| obj.get("target")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let new_tab = obj.get("new_tab").and_then(|v| v.as_bool());
+                        return Ok(AgentAction::BrowserNavigate { url, new_tab });
+                    }
+                    "browser_search" | "browsersearch" | "web_search" => {
+                        let query = obj.get("query").or_else(|| obj.get("q")).or_else(|| obj.get("text")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let engine = obj.get("engine").and_then(|v| v.as_str()).map(|s| s.to_string());
+                        let new_tab = obj.get("new_tab").and_then(|v| v.as_bool());
+                        return Ok(AgentAction::BrowserSearch { query, engine, new_tab });
+                    }
+                    "browser_action" | "browseraction" | "tab_action" => {
+                        let browser_action = obj
+                            .get("browser_action")
+                            .or_else(|| obj.get("cmd"))
+                            .or_else(|| obj.get("name"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("new_tab")
+                            .to_string();
+                        let tab_index = obj.get("tab_index").or_else(|| obj.get("index")).and_then(|v| v.as_u64()).map(|v| v as u32);
+                        return Ok(AgentAction::BrowserAction { browser_action, tab_index });
                     }
                     _ => {}
                 }

@@ -18,6 +18,7 @@
 
 pub mod agent;
 pub mod audio;
+pub mod browser;
 pub mod canvas;
 pub mod clipboard;
 pub mod desktop;
@@ -36,6 +37,7 @@ pub mod uia;
 pub mod window;
 
 pub use agent::{AgentAction, AgentEnvironment, Observation, StepResult};
+pub use browser::{BrowserInput, BrowserLink, BrowserPageContent, BrowserState};
 pub use canvas::DynamicCanvas;
 pub use error::{CuError, Result};
 pub use som::{InteractiveElement, SomSnapshot};
@@ -190,5 +192,31 @@ impl ComputerUse {
     // Dynamic Agent Perception-Action Environment
     pub fn agent_env() -> AgentEnvironment {
         AgentEnvironment::new()
+    }
+
+    // Native Browser Use
+    pub fn browser_open(url_or_query: &str, browser_exe: Option<&str>, new_window: bool) -> Result<BrowserState> {
+        browser::open_url(url_or_query, browser_exe, new_window)
+    }
+    pub fn browser_navigate(url_or_query: &str, new_tab: bool, wait_load_ms: u64) -> Result<BrowserState> {
+        browser::navigate(url_or_query, new_tab, wait_load_ms)
+    }
+    pub fn browser_search(query: &str, engine: Option<&str>, new_tab: bool) -> Result<BrowserState> {
+        browser::search_web(query, engine, new_tab)
+    }
+    pub fn browser_action(action: &str, tab_index: Option<u32>) -> Result<BrowserState> {
+        browser::browser_action(action, tab_index)
+    }
+    pub fn browser_find_in_page(text: &str) -> Result<BrowserState> {
+        browser::find_in_page(text)
+    }
+    pub fn browser_get_state(hwnd: Option<isize>) -> Result<BrowserState> {
+        browser::get_browser_state(hwnd)
+    }
+    pub fn browser_get_url(hwnd: Option<isize>, fallback_clipboard: bool) -> Result<Option<String>> {
+        browser::get_active_url(hwnd, fallback_clipboard)
+    }
+    pub fn browser_read_page(hwnd: Option<isize>, max_items: usize) -> Result<BrowserPageContent> {
+        browser::read_page_content(hwnd, max_items)
     }
 }

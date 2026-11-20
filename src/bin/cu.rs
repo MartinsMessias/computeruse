@@ -143,6 +143,52 @@ enum Commands {
     WindowTopmost { hwnd: isize, #[arg(long)] disable: bool },
     /// Window opacity (0-255)
     WindowOpacity { hwnd: isize, alpha: u8 },
+    /// Native Browser Use: open a URL or search query in a browser
+    BrowserOpen {
+        url: String,
+        #[arg(long)]
+        browser: Option<String>,
+        #[arg(long)]
+        new_window: bool,
+    },
+    /// Native Browser Use: navigate active browser tab (or new tab) to a URL or search query
+    BrowserNavigate {
+        url: String,
+        #[arg(long)]
+        new_tab: bool,
+        #[arg(long, default_value = "2000")]
+        wait_ms: u64,
+    },
+    /// Native Browser Use: perform a web search (google, bing, duckduckgo, github, youtube, wikipedia)
+    BrowserSearch {
+        query: String,
+        #[arg(long, default_value = "google")]
+        engine: String,
+        #[arg(long)]
+        new_tab: bool,
+    },
+    /// Native Browser Use: control tabs, history, or viewport (new_tab, close_tab, next_tab, prev_tab, select_tab, back, forward, reload, find, devtools)
+    BrowserAction {
+        action: String,
+        #[arg(long)]
+        tab: Option<u32>,
+    },
+    /// Native Browser Use: read live browser state (HWND, active URL, open tabs, active tab)
+    BrowserState {
+        #[arg(long)]
+        hwnd: Option<isize>,
+        #[arg(long)]
+        fallback_clipboard: bool,
+    },
+    /// Native Browser Use: extract structured page content (title, URL, headings, links, inputs, text, Markdown digest) via UIA without screenshots
+    BrowserRead {
+        #[arg(long)]
+        hwnd: Option<isize>,
+        #[arg(long, default_value = "120")]
+        max_items: usize,
+        #[arg(long)]
+        find: Option<String>,
+    },
     /// Execute a JSON command from stdin or arg
     Exec { json: Option<String> },
     /// Observe current desktop state & Set-of-Marks perception
@@ -279,6 +325,14 @@ fn parse_compact_dsl(input: &str) -> Option<Vec<serde_json::Value>> {
                 if let Ok(ms) = rest.parse::<u64>() {
                     actions.push(json!({"action": "wait", "ms": ms}));
                 }
+            }
+            "U" | "URL" | "NAV" | "NAVIGATE" => {
+                let url = rest.trim_matches('"').trim_matches('\'');
+                actions.push(json!({"action": "browser_navigate", "url": url}));
+            }
+            "B" | "BROWSER" => {
+                let act = rest.trim_matches('"').trim_matches('\'');
+                actions.push(json!({"action": "browser_action", "browser_action": act}));
             }
             _ => {}
         }
@@ -529,6 +583,56 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
             let alpha = cmd.get("alpha").and_then(|v| v.as_u64()).unwrap_or(255) as u8;
             match ComputerUse::set_window_opacity(hwnd, alpha) {
                 Ok(_) => json!({"ok": true, "hwnd": hwnd, "alpha": alpha}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
+        }
+        "browser_open" => {
+            let url = cmd.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            let browser = cmd.get("browser").and_then(|v| v.as_str());
+            let new_window = cmd.get("new_window").and_then(|v| v.as_bool()).unwrap_or(false);
+            match ComputerUse::browser_open(url, browser, new_window) {
+                Ok(st) => json!({"ok": true, "browser_state": st}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
+        }
+        "browser_navigate" | "navigate" => {
+            let url = cmd.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            let new_tab = cmd.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
+            let wait_ms = cmd.get("wait_ms").and_then(|v| v.as_u64()).unwrap_or(2000);
+            match ComputerUse::browser_navigate(url, new_tab, wait_ms) {
+                Ok(st) => json!({"ok": true, "browser_state": st}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
+        }
+        "browser_search" => {
+            let query = cmd.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            let engine = cmd.get("engine").and_then(|v| v.as_str());
+            let new_tab = cmd.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
+            match ComputerUse::browser_search(query, engine, new_tab) {
+                Ok(st) => json!({"ok": true, "browser_state": st}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
+        }
+        "browser_action" => {
+            let act = cmd.get("browser_action").or_else(|| cmd.get("cmd")).and_then(|v| v.as_str()).unwrap_or("new_tab");
+            let tab = cmd.get("tab").and_then(|v| v.as_u64()).map(|v| v as u32);
+            match ComputerUse::browser_action(act, tab) {
+                Ok(st) => json!({"ok": true, "browser_state": st}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
+        }
+        "browser_state" => {
+            let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).map(|v| v as isize);
+            match ComputerUse::browser_get_state(hwnd) {
+                Ok(st) => json!({"ok": true, "browser_state": st}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
+        }
+        "browser_read" => {
+            let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).map(|v| v as isize);
+            let max_items = cmd.get("max_items").and_then(|v| v.as_u64()).unwrap_or(120) as usize;
+            match ComputerUse::browser_read_page(hwnd, max_items) {
+                Ok(page) => json!({"ok": true, "page": page}),
                 Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
@@ -877,6 +981,52 @@ fn main() {
             Ok(_) => out(json!({"ok": true, "hwnd": hwnd, "alpha": alpha})),
             Err(e) => err(e),
         },
+        Commands::BrowserOpen { url, browser, new_window } => {
+            match ComputerUse::browser_open(&url, browser.as_deref(), new_window) {
+                Ok(st) => out(json!({"ok": true, "browser_state": st})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::BrowserNavigate { url, new_tab, wait_ms } => {
+            match ComputerUse::browser_navigate(&url, new_tab, wait_ms) {
+                Ok(st) => out(json!({"ok": true, "browser_state": st})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::BrowserSearch { query, engine, new_tab } => {
+            match ComputerUse::browser_search(&query, Some(&engine), new_tab) {
+                Ok(st) => out(json!({"ok": true, "browser_state": st})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::BrowserAction { action, tab } => {
+            match ComputerUse::browser_action(&action, tab) {
+                Ok(st) => out(json!({"ok": true, "browser_state": st})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::BrowserState { hwnd, fallback_clipboard } => {
+            match ComputerUse::browser_get_state(hwnd) {
+                Ok(mut st) => {
+                    if st.active_url.is_none() && fallback_clipboard {
+                        if let Ok(Some(u)) = ComputerUse::browser_get_url(Some(st.hwnd), true) {
+                            st.active_url = Some(u);
+                        }
+                    }
+                    out(json!({"ok": true, "browser_state": st}));
+                }
+                Err(e) => err(e),
+            }
+        }
+        Commands::BrowserRead { hwnd, max_items, find } => {
+            if let Some(ref f) = find {
+                let _ = ComputerUse::browser_find_in_page(f);
+            }
+            match ComputerUse::browser_read_page(hwnd, max_items) {
+                Ok(page) => out(json!({"ok": true, "page": page})),
+                Err(e) => err(e),
+            }
+        }
         Commands::Exec { json: j } => {
             // read JSON or compact DSL from arg or stdin
             let input = if let Some(s) = j {

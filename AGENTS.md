@@ -19,7 +19,7 @@ This document is the definitive engineering guide for AI coding agents and human
         ▼                                ▼                                ▼
   MCP Stdio Server                 Standalone CLI                   Rust Library API
   (`cu mcp` / `--sync`)            (`cu <subcommand>`)              (`ComputerUse`,
-  54 Tools • 4 Resources           JSON I/O & Compact DSL           `AgentEnvironment`,
+  60 Tools • 5 Resources           JSON I/O & Compact DSL           `AgentEnvironment`,
   Multi-Content PNG Blocks         (`cu exec "C x,y; T 'hi'"`)      `DynamicCanvas`, `SomSnapshot`)
 ```
 
@@ -46,7 +46,8 @@ This document is the definitive engineering guide for AI coding agents and human
 computeruse/
 ├── src/
 │   ├── lib.rs          # Crate root & high-level `ComputerUse` facade
-│   ├── mcp.rs          # MCP 2024-11-05 stdio server (54 Tools, 4 Resources, Prompts)
+│   ├── mcp.rs          # MCP 2024-11-05 stdio server (60 Tools, 5 Resources, Prompts)
+│   ├── browser.rs      # Native Browser Use (URL/tab control & UIA DOM page reader)
 │   ├── agent.rs        # `AgentEnvironment`, `AgentAction`, `UiDelta`, reactive sync
 │   ├── som.rs          # Set-of-Marks (`SomSnapshot`) UIA traversal & badge renderer
 │   ├── uia.rs          # Windows UI Automation COM queries, 4-tier fuzzy search, text reader

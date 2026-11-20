@@ -2,17 +2,17 @@
 
 [![CI](https://github.com/MartinsMessias/computeruse/actions/workflows/ci.yml/badge.svg)](https://github.com/MartinsMessias/computeruse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![MCP 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05%20(54%20Tools)-green.svg)](#how-to-use-the-mcp-server-cu-mcp)
+[![MCP 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05%20(60%20Tools)-green.svg)](#how-to-use-the-mcp-server-cu-mcp)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](https://github.com/MartinsMessias/computeruse)
 [![LLM Context](https://img.shields.io/badge/LLMs-llms.txt%20%7C%20llms--full.txt-purple.svg)](llms.txt)
 
-**`computeruse`** is a blazing-fast Windows desktop automation library, CLI (`cu`), and native **Model Context Protocol (MCP) Server** (`cu mcp`) written in pure Rust.
+**`computeruse`** is a blazing-fast Windows desktop & browser automation library, CLI (`cu`), and native **Model Context Protocol (MCP) Server** (`cu mcp`) written in pure Rust.
 
-It gives AI agents (Claude Desktop, Claude Code, Cursor, Windsurf, Google Antigravity, OpenCode) direct control over the Windows desktop using sub-millisecond **UI Automation Set-of-Marks (`cu_observe`)**, **zero-roundtrip atomic action pipelines (`cu_batch`, `cu_fill_mark`)**, **targeted visual crops (`cu_screenshot`)**, and **reactive UI synchronization (`cu_wait_for_change`)** — without slow 4K screenshot-guessing loops.
+It gives AI agents (Claude Desktop, Claude Code, Cursor, Windsurf, Google Antigravity, OpenCode) direct control over the Windows desktop and web browsers using sub-millisecond **UI Automation Set-of-Marks (`cu_observe`)**, **Native Browser Use (`cu_browser_open`, `cu_browser_navigate`, `cu_browser_read_page`)**, **zero-roundtrip atomic action pipelines (`cu_batch`, `cu_fill_mark`)**, **targeted visual crops (`cu_screenshot`)**, and **reactive UI synchronization (`cu_wait_for_change`)** — without slow 4K screenshot-guessing loops.
 
 > **Documentation & LLM Index:**
 > - [Architecture & The 4 Pillars (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
-> - [Concise LLM Context (`llms.txt`)](llms.txt) | [Full 54-Tool Technical Reference (`llms-full.txt`)](llms-full.txt)
+> - [Concise LLM Context (`llms.txt`)](llms.txt) | [Full 60-Tool Technical Reference (`llms-full.txt`)](llms-full.txt)
 > - [Contributor & Agent Playbook (`AGENTS.md`)](AGENTS.md)
 
 ---
@@ -34,7 +34,7 @@ cargo install --path .
 
 ## How to Use the MCP Server (`cu mcp`)
 
-The `cu` binary includes a native **MCP `2024-11-05` stdio server** exposing **54 tools**, **4 live desktop resources**, **prompts**, and **native Multi-Content image blocks**.
+The `cu` binary includes a native **MCP `2024-11-05` stdio server** exposing **60 tools**, **5 live desktop & browser resources**, **prompts**, and **native Multi-Content image blocks**.
 
 ### 1. Connect Your MCP Client
 
@@ -153,13 +153,31 @@ Draw complex multi-layered shapes on MS Paint or any canvas in one call, and sav
 }
 ```
 
+#### F. Native Browser Use (`cu_browser_open`, `cu_browser_navigate`, `cu_browser_read_page`)
+Control existing user browser sessions (Chrome, Edge, Brave, Firefox) natively via Windows UI Automation without WebDriver/CDP setup:
+
+```json
+// Tool Call: cu_browser_navigate
+{
+  "url": "github.com/MartinsMessias/computeruse",
+  "new_tab": true
+}
+```
+```json
+// Tool Call: cu_browser_read_page (extracts headings, hyperlinks, inputs, and Markdown digest in milliseconds)
+{
+  "max_items": 100
+}
+```
+
 ---
 
-### 3. Available MCP Tools (54 Tools)
+### 3. Available MCP Tools (60 Tools)
 
 | Category | Count | Tools |
 |---|---|---|
 | **Perception & Visual** | 7 | `cu_observe`, `cu_find_element`, `cu_read_window_text`, `cu_screenshot`, `cu_find_color`, `cu_count_color_ratio`, `cu_inspect_element_at` |
+| **Native Browser Use** | 6 | `cu_browser_open`, `cu_browser_navigate`, `cu_browser_search`, `cu_browser_action`, `cu_browser_get_state`, `cu_browser_read_page` |
 | **Semantic & Mouse Input** | 17 | `cu_click_mark`, `cu_right_click_mark`, `cu_hover_mark`, `cu_fill_mark`, `cu_drag_mark_to_mark`, `cu_click_name`, `cu_click_rel`, `cu_click_coords`, `cu_double_click`, `cu_triple_click`, `cu_long_click`, `cu_move`, `cu_drag`, `cu_drag_rel`, `cu_mouse_down`, `cu_mouse_up`, `cu_scroll` |
 | **Keyboard & Clipboard** | 7 | `cu_type`, `cu_key`, `cu_hotkey`, `cu_copy_selection`, `cu_clipboard_get`, `cu_clipboard_set`, `cu_clipboard_set_image` |
 | **Atomic Batch & Reactive Sync** | 3 | `cu_batch`, `cu_wait_for_change`, `cu_wait_for_text` |
@@ -171,6 +189,7 @@ Draw complex multi-layered shapes on MS Paint or any canvas in one call, and sav
 
 - **Live Desktop Resources (`resources/read`)**:
   - `desktop://windows` — Visible top-level windows and coordinates (`application/json`).
+  - `desktop://browser` — Active web browser state, live URL, and open tabs (`application/json`).
   - `desktop://sysinfo` — CPU cores, RAM load, uptime, and battery status (`application/json`).
   - `desktop://monitors` — Monitors, DPI scale factors, and taskbar-aware `work_area` bounds (`application/json`).
   - `desktop://clipboard` — Current text in the Windows clipboard (`text/plain`).
@@ -244,6 +263,14 @@ cu uia-click "Button Name"
 cu uia-children [--hwnd N]
 cu read-window-text [--hwnd N]
 
+# Native Browser Use (Chrome, Edge, Brave, Firefox)
+cu browser-open "https://github.com" [--browser chrome] [--new-window]
+cu browser-navigate "rust-lang.org" [--new-tab] [--wait-ms 2000]
+cu browser-search "computeruse rust mcp" [--engine google|bing|duckduckgo|github|youtube|wikipedia] [--new-tab]
+cu browser-action <new_tab|close_tab|reopen_tab|next_tab|prev_tab|select_tab|back|forward|reload|find|devtools> [--tab N]
+cu browser-state [--hwnd N] [--fallback-clipboard]
+cu browser-read [--hwnd N] [--max-items 120] [--find "keyword"]
+
 # Audio, System & Processes
 cu volume [--set 75]
 cu mute [--set true] [--toggle]
@@ -279,6 +306,8 @@ cu exec "C 500,300; W 100; T 'hello world'; K enter; H ctrl+s; D 100,100,400,400
 | `K` / `KEY` | `K enter` | Press a named key |
 | `H` / `HOTKEY` | `H ctrl+s` | Dispatch a hotkey combination |
 | `F` / `FOCUS` | `F 'Notepad'` | Focus a window by title substring |
+| `U` / `URL` / `NAV` | `U 'https://github.com'` | Navigate active browser tab to URL or search query |
+| `B` / `BROWSER` | `B new_tab` | Execute browser tab/history action (`new_tab`, `close_tab`, `back`, `reload`, etc.) |
 | `W` / `WAIT` | `W 150` | Sleep for `N` milliseconds |
 
 ---

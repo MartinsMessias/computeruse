@@ -82,17 +82,17 @@ pub fn get_element_value(el: &uiautomation::core::UIElement) -> Option<String> {
 }
 
 fn new_uia() -> Result<UIAutomation> {
-    for _ in 0..3 {
+    for _ in 0..8 {
         if let Ok(a) = UIAutomation::new() {
             return Ok(a);
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(15));
     }
     UIAutomation::new().map_err(|e| CuError::Windows(e.to_string()))
 }
 
 fn foreground_or_root(automation: &UIAutomation) -> Result<uiautomation::core::UIElement> {
-    for _ in 0..3 {
+    for _ in 0..5 {
         if let Ok(fg) = crate::window::foreground_window() {
             if fg.hwnd != 0 {
                 let handle: uiautomation::types::Handle = unsafe { std::mem::transmute(fg.hwnd as *mut std::ffi::c_void) };
@@ -101,21 +101,31 @@ fn foreground_or_root(automation: &UIAutomation) -> Result<uiautomation::core::U
                 }
             }
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        if let Ok(root) = automation.get_root_element() {
+            return Ok(root);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
     }
     automation.get_root_element().map_err(|e| CuError::Windows(e.to_string()))
 }
 
 pub fn find_by_name(name: &str) -> Result<Vec<UiElementInfo>> {
-    let automation = new_uia()?;
-    let cond = automation
-        .create_property_condition(
-            uiautomation::types::UIProperty::Name,
-            uiautomation::variants::Variant::from(name.to_string()),
-            None,
-        )
-        .map_err(|e| CuError::Windows(e.to_string()))?;
-    let fg_root = foreground_or_root(&automation)?;
+    let automation = match new_uia() {
+        Ok(a) => a,
+        Err(_) => return Ok(Vec::new()),
+    };
+    let cond = match automation.create_property_condition(
+        uiautomation::types::UIProperty::Name,
+        uiautomation::variants::Variant::from(name.to_string()),
+        None,
+    ) {
+        Ok(c) => c,
+        Err(_) => return Ok(Vec::new()),
+    };
+    let fg_root = match foreground_or_root(&automation) {
+        Ok(r) => r,
+        Err(_) => return Ok(Vec::new()),
+    };
     if let Ok(els) = fg_root.find_all(uiautomation::types::TreeScope::Descendants, &cond) {
         if !els.is_empty() {
             return Ok(els.iter().map(to_info).collect());

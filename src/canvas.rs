@@ -202,6 +202,8 @@ impl DynamicCanvas {
 
     /// Draws a closed mathematical crescent moon centered at (cx, cy) with outer `radius`
     /// and `thickness` (0.2 .. 0.8), rotated by `rotation` radians.
+    /// When `rotation == 0.0`, the crescent belly faces left (`(` shape), with interior center at
+    /// `(cx - (1.0 - thickness * 0.5) * radius / aspect_ratio, cy)`.
     pub fn stroke_crescent(
         &self,
         cx: f64,
@@ -210,30 +212,34 @@ impl DynamicCanvas {
         thickness: f64,
         rotation: f64,
     ) -> Result<()> {
-        let steps = 16usize;
+        let steps = 18usize;
         let mut pts = Vec::with_capacity(steps * 2 + 3);
-        let half_span = 0.72 * PI; // ~130 degrees each side -> 260 degree outer crescent
+        let half_span = 0.65 * PI; // ~117 degrees each side -> 234 degree outer crescent
+        let thick = thickness.clamp(0.25, 0.75);
 
-        // 1. Outer arc from -half_span to +half_span
+        // 1. Outer arc from -half_span to +half_span (belly facing left: -cos)
         for i in 0..=steps {
             let t = i as f64 / steps as f64;
             let local_a = -half_span + t * (2.0 * half_span);
-            let angle = rotation + local_a;
-            let rx = cx + (radius / self.aspect_ratio) * angle.cos();
-            let ry = cy + radius * angle.sin();
+            let lx = -radius * local_a.cos();
+            let ly = radius * local_a.sin();
+            let rot_x = lx * rotation.cos() - ly * rotation.sin();
+            let rot_y = lx * rotation.sin() + ly * rotation.cos();
+            let rx = cx + (rot_x / self.aspect_ratio);
+            let ry = cy + rot_y;
             pts.push((rx, ry));
         }
 
         // 2. Inner concave elliptical arc returning from +half_span back to -half_span
-        let x_tip = radius * half_span.cos();
+        let x_tip = -radius * half_span.cos();
         let y_tip = radius * half_span.sin();
-        let x_belly = x_tip + (radius - x_tip) * (1.0 - thickness.clamp(0.25, 0.75));
+        let x_belly = -radius * (1.0 - thick);
         for i in 1..steps {
             let u = 1.0 - 2.0 * (i as f64 / steps as f64); // +1.0 -> -1.0
-            let r_local_x = x_tip + (x_belly - x_tip) * (1.0 - u * u).max(0.0).sqrt();
-            let r_local_y = y_tip * u;
-            let rot_x = r_local_x * rotation.cos() - r_local_y * rotation.sin();
-            let rot_y = r_local_x * rotation.sin() + r_local_y * rotation.cos();
+            let lx = x_tip + (x_belly - x_tip) * (1.0 - u * u).max(0.0).sqrt();
+            let ly = y_tip * u;
+            let rot_x = lx * rotation.cos() - ly * rotation.sin();
+            let rot_y = lx * rotation.sin() + ly * rotation.cos();
             let rx = cx + (rot_x / self.aspect_ratio);
             let ry = cy + rot_y;
             pts.push((rx, ry));

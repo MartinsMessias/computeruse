@@ -1,7 +1,7 @@
 use crate::error::{CuError, Result};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::core::PCWSTR;
 
 pub fn launch(target: &str, params: Option<&str>) -> Result<()> {
@@ -35,7 +35,7 @@ pub fn launch_with_dir(target: &str, params: Option<&str>, working_dir: Option<&
     }
 
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let com_init = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
         let op: Vec<u16> = "open\0".encode_utf16().collect();
         let file: Vec<u16> = trimmed.encode_utf16().chain(std::iter::once(0)).collect();
         let prm: Vec<u16> = params.unwrap_or("").encode_utf16().chain(std::iter::once(0)).collect();
@@ -52,12 +52,15 @@ pub fn launch_with_dir(target: &str, params: Option<&str>, working_dir: Option<&
             dir_ptr,
             windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
         );
+        // Allow asynchronous COM/DDE Shell activation to complete before uninitializing
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        if com_init {
+            CoUninitialize();
+        }
         // ShellExecute returns HINSTANCE > 32 on success
         if (r.0 as usize) <= 32 {
             return Err(CuError::Windows(format!("ShellExecute failed: {}", r.0 as usize)));
         }
-        // Allow asynchronous COM/DDE Shell activation to complete before short-lived CLI processes exit
-        std::thread::sleep(std::time::Duration::from_millis(120));
         Ok(())
     }
 }

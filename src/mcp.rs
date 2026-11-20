@@ -15,6 +15,7 @@ use crate::launch;
 use crate::process;
 use crate::uia;
 use crate::audio;
+use crate::browser;
 use crate::canvas::DynamicCanvas;
 use crate::ComputerUse;
 
@@ -88,22 +89,23 @@ pub fn sync_all_mcp_schemas() -> Result<usize> {
     }
 
     // Write updated instructions.md
-    let instructions = r#"# Computer Use MCP Server Instructions (v0.3.0 — 4 Pillars of OS-Native Symbiosis)
+    let instructions = r#"# Computer Use MCP Server Instructions (v0.3.0 — 4 Pillars + Native Browser Use)
 
-Native Windows Computer Use MCP Server for Autonomous Agents.
+Native Windows Computer Use & Browser Use MCP Server for Autonomous Agents (60 Tools, 5 Live Resources).
 
-## The 4 Pillars
+## The 4 Pillars & Native Browser Use
 1. **Pillar I — Hybrid Sub-Token Perception & Visual Crop**:
    - `cu_observe` extracts a categorized, ultra-compact Set-of-Marks (SoM) digest (`Interactive`, `Inputs`, `Passive`) in <1.8 KB. Pass `verbose: true` only when raw bounding boxes are needed.
    - `cu_screenshot` supports targeted low-token crops via `mark_id`, `canvas_only: true`, or `region: {x, y, width, height}`, plus direct `save_path` and `omit_base64: true`.
 2. **Pillar II — Atomic Transactions & Macro-JIT**:
-   - `cu_batch` executes multi-step action pipelines (e.g., focus -> click -> type -> key -> wait_for_change) in a single zero-roundtrip call and returns the final `prompt_summary` and `ui_delta`.
+   - `cu_batch` executes multi-step action pipelines (e.g., focus -> click -> type -> key -> wait_for_change -> browser_navigate) in a single zero-roundtrip call and returns the final `prompt_summary` and `ui_delta`.
    - `cu_canvas_draw` renders multi-layered vector artwork (gears, stars, spirals, polygons, lines, text, bezier curves) with automatic closed-shape edge sealing.
 3. **Pillar III — Per-Monitor DPI v2 & Virtual Desktop Input Fidelity**:
    - Hardware-exact coordinates across multi-monitor and negative-coordinate virtual desktops (`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` + `MOUSEEVENTF_VIRTUALDESK`).
 4. **Pillar IV — Event-Driven Reactive Synchronization**:
    - `cu_wait_for_change` polls the OS foreground window and UIA tree in 25ms ticks, returning as soon as a popup, menu, or window transition occurs instead of sleeping blindly.
-   - All interactive actions return a `ui_delta` summary indicating structural changes (`+N interactive elements`, title change, or window switch).
+5. **Native Browser Use (Zero WebDriver/CDP Setup)**:
+   - `cu_browser_open`, `cu_browser_navigate`, `cu_browser_search`, `cu_browser_action`, `cu_browser_get_state`, and `cu_browser_read_page` control active Chrome, Edge, Brave, and Firefox sessions directly and extract structured DOM Markdown (`headings`, `links`, `inputs`, `text_blocks`) via UIA without taking screenshots.
 "#;
     let _ = std::fs::write(dir.join("instructions.md"), instructions);
 
@@ -117,6 +119,10 @@ pub fn run_mcp_server() -> Result<()> {
     if let Ok(n) = sync_all_mcp_schemas() {
         eprintln!("[computeruse-mcp] Auto-synced {} tool schemas to disk.", n);
     }
+
+    // Pre-initialize UIA's COM MTA apartment on the MCP server thread so subsequent ShellExecuteW / CoreAudio calls
+    // never lock the thread into STA mode.
+    let _ = uiautomation::core::UIAutomation::new();
 
     let stdin = io::stdin();
     let mut stdout = io::stdout();
@@ -251,6 +257,12 @@ fn handle_resources_list(id: Value) -> JsonRpcResponse {
                     "name": "Clipboard Content",
                     "description": "Current text content stored in the system clipboard",
                     "mimeType": "text/plain"
+                },
+                {
+                    "uri": "desktop://browser",
+                    "name": "Active Browser State",
+                    "description": "Live URL, active tab, open tabs list, and browser window telemetry",
+                    "mimeType": "application/json"
                 }
             ]
         })),
@@ -263,7 +275,7 @@ fn handle_resources_read(id: Value, params: Value) -> JsonRpcResponse {
     let (text, mime_type) = match uri {
         "desktop://windows" => {
             let win = window::list_windows(true).unwrap_or_default();
-            (serde_json::to_string_pretty(&win).unwrap_or_default(), "application/json")
+            (serde_json::to_string(&win).unwrap_or_default(), "application/json")
         }
         "desktop://sysinfo" => {
             let sys = system::get_system_info().unwrap_or(crate::types::SystemInfo {
@@ -276,15 +288,21 @@ fn handle_resources_read(id: Value, params: Value) -> JsonRpcResponse {
                 battery_percent: None,
                 is_charging: None,
             });
-            (serde_json::to_string_pretty(&sys).unwrap_or_default(), "application/json")
+            (serde_json::to_string(&sys).unwrap_or_default(), "application/json")
         }
         "desktop://monitors" => {
             let mons = screen::list_monitors().unwrap_or_default();
-            (serde_json::to_string_pretty(&mons).unwrap_or_default(), "application/json")
+            (serde_json::to_string(&mons).unwrap_or_default(), "application/json")
         }
         "desktop://clipboard" => {
             let clip = clipboard::get_text().unwrap_or_default();
             (clip, "text/plain")
+        }
+        "desktop://browser" => {
+            let st = browser::get_browser_state(None)
+                .map(|s| serde_json::to_string(&s).unwrap_or_default())
+                .unwrap_or_else(|e| json!({"open": false, "error": e.to_string()}).to_string());
+            (st, "application/json")
         }
         other => {
             return JsonRpcResponse {
@@ -1030,6 +1048,88 @@ pub fn get_all_tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "cu_browser_open",
+            "description": "Open a URL or search query in a web browser ('chrome', 'edge', 'brave', 'firefox', or default browser), focus the window, and return live browser state (HWND, active URL, open tabs).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string", "description": "URL, domain (e.g. 'github.com'), or search query to open" },
+                    "browser": { "type": "string", "description": "Optional browser executable ('chrome', 'edge', 'brave', 'firefox'). Uses default browser if omitted." },
+                    "new_window": { "type": "boolean", "description": "Optional: open in a new browser window (default: false)", "default": false }
+                },
+                "required": ["url"]
+            }
+        }),
+        json!({
+            "name": "cu_browser_navigate",
+            "description": "Navigate the active web browser tab (or a newly opened tab) directly to a URL, domain, or search query via the address bar (Ctrl+L -> paste -> Enter) and wait for page title load.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string", "description": "Destination URL, domain, or search query" },
+                    "new_tab": { "type": "boolean", "description": "Optional: open a new tab (Ctrl+T) before navigating (default: false)", "default": false },
+                    "wait_load_ms": { "type": "integer", "description": "Maximum time in ms to wait for page title transition (default: 2000)", "default": 2000 }
+                },
+                "required": ["url"]
+            }
+        }),
+        json!({
+            "name": "cu_browser_search",
+            "description": "Perform an instant web search in the browser using Google, Bing, DuckDuckGo, GitHub, YouTube, or Wikipedia.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Search query string" },
+                    "engine": { "type": "string", "enum": ["google", "bing", "duckduckgo", "github", "youtube", "wikipedia"], "description": "Search engine (default: 'google')", "default": "google" },
+                    "new_tab": { "type": "boolean", "description": "Optional: run search in a new tab (default: false)", "default": false }
+                },
+                "required": ["query"]
+            }
+        }),
+        json!({
+            "name": "cu_browser_action",
+            "description": "Execute a browser tab, history, or viewport action ('new_tab', 'close_tab', 'reopen_tab', 'next_tab', 'prev_tab', 'select_tab', 'back', 'forward', 'reload', 'hard_reload', 'find', 'downloads', 'history', 'devtools', 'zoom_in', 'zoom_out', 'zoom_reset').",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "new_tab", "close_tab", "reopen_tab", "next_tab", "prev_tab", "select_tab",
+                            "back", "forward", "reload", "hard_reload", "address_bar", "find",
+                            "downloads", "history", "devtools", "zoom_in", "zoom_out", "zoom_reset"
+                        ],
+                        "description": "Browser control action to execute"
+                    },
+                    "tab_index": { "type": "integer", "description": "Optional 1-based tab index (1..9) when selecting a specific tab" }
+                },
+                "required": ["action"]
+            }
+        }),
+        json!({
+            "name": "cu_browser_get_state",
+            "description": "Read the live state of the active web browser window: active URL (via UIA address bar), open tab titles, active tab, browser brand, and optionally copy URL via clipboard fallback.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "hwnd": { "type": "integer", "description": "Optional browser window HWND" },
+                    "fallback_clipboard": { "type": "boolean", "description": "Optional: if UIA address bar value is hidden, read URL via non-destructive Ctrl+L -> Ctrl+C fallback (default: false)", "default": false }
+                }
+            }
+        }),
+        json!({
+            "name": "cu_browser_read_page",
+            "description": "Extract structured web page content (title, URL, headings, hyperlinks, form inputs with live values, text paragraphs, and a clean Markdown digest) directly from the browser's UIA DOM accessibility tree without taking screenshots.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "hwnd": { "type": "integer", "description": "Optional browser window HWND" },
+                    "max_items": { "type": "integer", "description": "Maximum number of DOM nodes to extract (default: 120)", "default": 120 },
+                    "find_text": { "type": "string", "description": "Optional: also trigger in-page Ctrl+F search for this text substring" }
+                }
+            }
+        }),
+        json!({
             "name": "cu_sync_schemas",
             "description": "Force refresh and update all MCP schema files on disk in Antigravity's directory.",
             "inputSchema": {
@@ -1642,7 +1742,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                                         drawn_count += 1;
                                     }
                                     "dots" | "points" => {
-                                        let radius_px = cmd.get("dot_radius").or_else(|| cmd.get("radius_px")).and_then(|v| v.as_i64()).unwrap_or(2) as i32;
+                                        let radius_px = cmd.get("dot_radius").or_else(|| cmd.get("radius_px")).and_then(|v| v.as_i64()).unwrap_or(6) as i32;
                                         if let Some(pts_arr) = cmd.get("points").or_else(|| cmd.get("dots")).and_then(|v| v.as_array()) {
                                             let pts: Vec<(f64, f64)> = pts_arr.iter().filter_map(|p| {
                                                 if let Some(a) = p.as_array() {
@@ -1656,6 +1756,27 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                                             let _ = canvas.stroke_dots(&pts, radius_px);
                                             drawn_count += 1;
                                         }
+                                    }
+                                    "dot_grid" => {
+                                        let x1 = cmd.get("x1").and_then(|v| v.as_f64()).unwrap_or(0.2);
+                                        let y1 = cmd.get("y1").and_then(|v| v.as_f64()).unwrap_or(0.2);
+                                        let x2 = cmd.get("x2").and_then(|v| v.as_f64()).unwrap_or(x1);
+                                        let y2 = cmd.get("y2").and_then(|v| v.as_f64()).unwrap_or(y1);
+                                        let cols = cmd.get("cols").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as usize;
+                                        let rows = cmd.get("rows").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as usize;
+                                        let radius_px = cmd.get("dot_radius").or_else(|| cmd.get("radius_px")).and_then(|v| v.as_i64()).unwrap_or(6) as i32;
+                                        let mut pts = Vec::with_capacity(cols * rows);
+                                        for r in 0..rows {
+                                            let ty = if rows <= 1 { 0.0 } else { r as f64 / (rows - 1) as f64 };
+                                            let y = y1 + (y2 - y1) * ty;
+                                            for c in 0..cols {
+                                                let tx = if cols <= 1 { 0.0 } else { c as f64 / (cols - 1) as f64 };
+                                                let x = x1 + (x2 - x1) * tx;
+                                                pts.push((x, y));
+                                            }
+                                        }
+                                        let _ = canvas.stroke_dots(&pts, radius_px);
+                                        drawn_count += 1;
                                     }
                                     _ => {}
                                 }
@@ -1678,15 +1799,27 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
         }
 
         "cu_canvas_clear" => {
+            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize)
+                .or_else(|| env.last_som().map(|s| s.hwnd))
+                .unwrap_or(0);
+            if hwnd != 0 {
+                let _ = window::focus_window(hwnd);
+                std::thread::sleep(std::time::Duration::from_millis(80));
+                if let Ok(canvas) = DynamicCanvas::find_in_window(hwnd) {
+                    let center = canvas.pt(0.5, 0.5);
+                    let _ = mouse::click(MouseButton::Left, Some(center));
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                }
+            }
             let _ = keyboard::combo_str("ctrl+a");
-            std::thread::sleep(std::time::Duration::from_millis(150));
+            std::thread::sleep(std::time::Duration::from_millis(120));
             let _ = keyboard::key_press("delete");
-            std::thread::sleep(std::time::Duration::from_millis(150));
+            std::thread::sleep(std::time::Duration::from_millis(120));
             // Automatically restore Pencil tool if present in last_som so Paint doesn't stay in Selection mode
             if let Some(ref som) = env.last_som() {
                 if let Some(el) = som.elements.iter().find(|e| e.automation_id == "PencilTool" || (e.name == "Pencil" && e.control_type == "Button")) {
                     let _ = mouse::click(MouseButton::Left, Some(el.center));
-                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    std::thread::sleep(std::time::Duration::from_millis(80));
                 }
             }
             Ok(json!({ "success": true, "message": "Canvas cleared with Ctrl+A -> Delete and drawing tool restored" }))
@@ -2078,6 +2211,90 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
             }))
         }
 
+        "cu_browser_open" => {
+            let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if url.trim().is_empty() {
+                return Err("Missing required 'url' argument".into());
+            }
+            let browser_exe = args.get("browser").and_then(|v| v.as_str());
+            let new_window = args.get("new_window").and_then(|v| v.as_bool()).unwrap_or(false);
+            let st = browser::open_url(url, browser_exe, new_window).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "success": true,
+                "normalized_url": browser::normalize_url_or_query(url),
+                "browser_state": st
+            }))
+        }
+
+        "cu_browser_navigate" => {
+            let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if url.trim().is_empty() {
+                return Err("Missing required 'url' argument".into());
+            }
+            let new_tab = args.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
+            let wait_load_ms = args.get("wait_load_ms").and_then(|v| v.as_u64()).unwrap_or(2000);
+            let st = browser::navigate(url, new_tab, wait_load_ms).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "success": true,
+                "normalized_url": browser::normalize_url_or_query(url),
+                "browser_state": st
+            }))
+        }
+
+        "cu_browser_search" => {
+            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            if query.trim().is_empty() {
+                return Err("Missing required 'query' argument".into());
+            }
+            let engine = args.get("engine").and_then(|v| v.as_str());
+            let new_tab = args.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
+            let st = browser::search_web(query, engine, new_tab).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "success": true,
+                "search_url": browser::build_search_url(query, engine),
+                "browser_state": st
+            }))
+        }
+
+        "cu_browser_action" => {
+            let act = args.get("action").and_then(|v| v.as_str()).unwrap_or("new_tab");
+            let tab_index = args.get("tab_index").and_then(|v| v.as_u64()).map(|v| v as u32);
+            let st = browser::browser_action(act, tab_index).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "success": true,
+                "action": act,
+                "browser_state": st
+            }))
+        }
+
+        "cu_browser_get_state" => {
+            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|v| v as isize);
+            let fallback_clip = args.get("fallback_clipboard").and_then(|v| v.as_bool()).unwrap_or(false);
+            let mut st = browser::get_browser_state(hwnd).map_err(|e| e.to_string())?;
+            if st.active_url.is_none() && fallback_clip {
+                if let Ok(Some(u)) = browser::get_active_url(Some(st.hwnd), true) {
+                    st.active_url = Some(u);
+                }
+            }
+            Ok(json!({
+                "success": true,
+                "browser_state": st
+            }))
+        }
+
+        "cu_browser_read_page" => {
+            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|v| v as isize);
+            let max_items = args.get("max_items").and_then(|v| v.as_u64()).unwrap_or(120) as usize;
+            if let Some(find_txt) = args.get("find_text").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                let _ = browser::find_in_page(find_txt);
+            }
+            let page = browser::read_page_content(hwnd, max_items).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "success": true,
+                "page": page
+            }))
+        }
+
         "cu_sync_schemas" => {
             let count = sync_all_mcp_schemas().map_err(|e| e.to_string())?;
             Ok(json!({ "success": true, "schemas_synced": count }))
@@ -2102,12 +2319,12 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                 }
                 content.push(json!({
                     "type": "text",
-                    "text": serde_json::to_string_pretty(&meta).unwrap()
+                    "text": serde_json::to_string(&meta).unwrap()
                 }));
             } else {
                 content.push(json!({
                     "type": "text",
-                    "text": serde_json::to_string_pretty(&data).unwrap()
+                    "text": serde_json::to_string(&data).unwrap()
                 }));
             }
             JsonRpcResponse {

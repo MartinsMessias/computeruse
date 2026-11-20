@@ -397,3 +397,45 @@ fn som_sanitization_crop_annotation_and_modal_check() {
     let annotated = som.annotate_png_bytes(&raw_bytes, crop).unwrap();
     assert!(annotated.len() > 50);
 }
+
+#[test]
+fn native_browser_use_utilities_and_actions() {
+    // 1. URL & domain normalization
+    assert_eq!(computeruse::browser::normalize_url_or_query("https://rust-lang.org"), "https://rust-lang.org");
+    assert_eq!(computeruse::browser::normalize_url_or_query("github.com/MartinsMessias/computeruse"), "https://github.com/MartinsMessias/computeruse");
+    assert_eq!(computeruse::browser::normalize_url_or_query("localhost:8080/api"), "http://localhost:8080/api");
+    assert_eq!(computeruse::browser::normalize_url_or_query("rust ui automation"), "https://www.google.com/search?q=rust+ui+automation");
+
+    // 2. Search engine URL builders
+    assert_eq!(
+        computeruse::browser::build_search_url("computeruse rust", Some("github")),
+        "https://github.com/search?q=computeruse+rust"
+    );
+    assert_eq!(
+        computeruse::browser::build_search_url("windows mcp", Some("duckduckgo")),
+        "https://duckduckgo.com/?q=windows+mcp"
+    );
+
+    // 3. Browser window identification & title suffix stripping
+    let chrome_win = WindowInfo {
+        hwnd: 9999,
+        title: "GitHub - MartinsMessias/computeruse - Google Chrome".into(),
+        class_name: "Chrome_WidgetWin_1".into(),
+        pid: 1234,
+        rect: Rect { x: 0, y: 0, width: 1920, height: 1080 },
+        is_visible: true,
+        is_minimized: false,
+        is_maximized: true,
+    };
+    assert_eq!(computeruse::browser::identify_browser_window(&chrome_win).as_deref(), Some("Chrome"));
+    assert_eq!(computeruse::browser::strip_browser_suffix(&chrome_win.title), "GitHub - MartinsMessias/computeruse");
+
+    // 4. Flexible AgentAction parsing for browser actions
+    let b1 = serde_json::json!({"action": "browser_navigate", "url": "github.com", "new_tab": true});
+    let b2 = serde_json::json!({"type": "browser_search", "query": "rust mcp", "engine": "google"});
+    let b3 = serde_json::json!({"action": "browser_action", "cmd": "next_tab"});
+
+    assert!(matches!(AgentAction::from_flexible_json(&b1).unwrap(), AgentAction::BrowserNavigate { ref url, new_tab: Some(true) } if url == "github.com"));
+    assert!(matches!(AgentAction::from_flexible_json(&b2).unwrap(), AgentAction::BrowserSearch { ref query, ref engine, .. } if query == "rust mcp" && engine.as_deref() == Some("google")));
+    assert!(matches!(AgentAction::from_flexible_json(&b3).unwrap(), AgentAction::BrowserAction { ref browser_action, .. } if browser_action == "next_tab"));
+}
