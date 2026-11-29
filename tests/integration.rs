@@ -439,3 +439,100 @@ fn native_browser_use_utilities_and_actions() {
     assert!(matches!(AgentAction::from_flexible_json(&b2).unwrap(), AgentAction::BrowserSearch { ref query, ref engine, .. } if query == "rust mcp" && engine.as_deref() == Some("google")));
     assert!(matches!(AgentAction::from_flexible_json(&b3).unwrap(), AgentAction::BrowserAction { ref browser_action, .. } if browser_action == "next_tab"));
 }
+
+#[test]
+fn types_point_and_rect_serde_roundtrip() {
+    let point = Point { x: 123, y: -456 };
+    let rect = Rect {
+        x: -10,
+        y: 20,
+        width: 800,
+        height: 600,
+    };
+
+    let point_json = serde_json::to_value(point).unwrap();
+    let restored_point: Point = serde_json::from_value(point_json).unwrap();
+    assert_eq!(restored_point.x, point.x);
+    assert_eq!(restored_point.y, point.y);
+
+    let rect_json = serde_json::to_value(rect).unwrap();
+    let restored_rect: Rect = serde_json::from_value(rect_json).unwrap();
+    assert_eq!(restored_rect.x, rect.x);
+    assert_eq!(restored_rect.y, rect.y);
+    assert_eq!(restored_rect.width, rect.width);
+    assert_eq!(restored_rect.height, rect.height);
+}
+
+#[test]
+fn types_mouse_button_snake_case_serde_roundtrip() {
+    for (button, expected) in [
+        (MouseButton::Left, "left"),
+        (MouseButton::Right, "right"),
+        (MouseButton::Middle, "middle"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(button).unwrap(),
+            serde_json::json!(expected)
+        );
+        let restored: MouseButton = serde_json::from_value(serde_json::json!(expected)).unwrap();
+        assert_eq!(restored, button);
+    }
+}
+
+#[test]
+fn types_click_type_snake_case_serde_roundtrip() {
+    for (click, expected) in [
+        (ClickType::Single, "single"),
+        (ClickType::Double, "double"),
+        (ClickType::Down, "down"),
+        (ClickType::Up, "up"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(click).unwrap(),
+            serde_json::json!(expected)
+        );
+        let restored: ClickType = serde_json::from_value(serde_json::json!(expected)).unwrap();
+        assert_eq!(restored, click);
+    }
+}
+
+#[test]
+fn types_key_action_snake_case_serde_roundtrip() {
+    for (action, expected) in [
+        (KeyAction::Press, "press"),
+        (KeyAction::Down, "down"),
+        (KeyAction::Up, "up"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(action).unwrap(),
+            serde_json::json!(expected)
+        );
+        let restored: KeyAction = serde_json::from_value(serde_json::json!(expected)).unwrap();
+        assert_eq!(restored, action);
+    }
+}
+
+#[test]
+fn types_serde_boundary_values_preserved() {
+    let rect = Rect {
+        x: -1,
+        y: -1,
+        width: 0,
+        height: 0,
+    };
+    let rect_json = serde_json::to_string(&rect).unwrap();
+    let restored_rect: Rect = serde_json::from_str(&rect_json).unwrap();
+    assert_eq!(restored_rect.x, -1);
+    assert_eq!(restored_rect.y, -1);
+    assert_eq!(restored_rect.width, 0);
+    assert_eq!(restored_rect.height, 0);
+
+    let point = Point {
+        x: i32::MIN,
+        y: i32::MAX,
+    };
+    let point_json = serde_json::to_string(&point).unwrap();
+    let restored_point: Point = serde_json::from_str(&point_json).unwrap();
+    assert_eq!(restored_point.x, i32::MIN);
+    assert_eq!(restored_point.y, i32::MAX);
+}
