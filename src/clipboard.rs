@@ -101,7 +101,11 @@ pub fn set_image_from_region(region: crate::types::Rect) -> Result<()> {
             return Err(CuError::Windows("GetDC failed".into()));
         }
         let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
-        let hbmp = CreateCompatibleBitmap(hdc_screen, region.width.max(1) as i32, region.height.max(1) as i32);
+        let hbmp = CreateCompatibleBitmap(
+            hdc_screen,
+            region.width.max(1) as i32,
+            region.height.max(1) as i32,
+        );
         let old = SelectObject(hdc_mem, hbmp.into());
         let ok = BitBlt(
             hdc_mem,
@@ -129,7 +133,9 @@ pub fn set_image_from_region(region: crate::types::Rect) -> Result<()> {
         let h = windows::Win32::Foundation::HANDLE(hbmp.0);
         if SetClipboardData(CF_BITMAP, Some(h)).is_err() {
             let _ = DeleteObject(hbmp.into()).as_bool();
-            return Err(CuError::Clipboard("SetClipboardData(CF_BITMAP) failed".into()));
+            return Err(CuError::Clipboard(
+                "SetClipboardData(CF_BITMAP) failed".into(),
+            ));
         }
         // Once SetClipboardData succeeds, the OS owns hbmp; do not DeleteObject it.
         Ok(())

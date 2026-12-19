@@ -46,7 +46,10 @@ fn main() -> computeruse::Result<()> {
     ComputerUse::scroll(-2, false)?;
 
     // 6. Restore cursor to original position
-    println!("Restoring cursor to original ({}, {})...", original.x, original.y);
+    println!(
+        "Restoring cursor to original ({}, {})...",
+        original.x, original.y
+    );
     ComputerUse::set_cursor_position(original)?;
 
     println!("Mouse & cursor operations completed successfully!");

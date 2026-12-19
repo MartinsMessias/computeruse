@@ -1,13 +1,13 @@
-use std::io::Cursor;
-use image::{ImageFormat, Rgba, RgbaImage};
-use serde::{Deserialize, Serialize};
-use uiautomation::core::UIAutomation;
-use uiautomation::types::Handle;
 use crate::error::{CuError, Result};
 use crate::mouse;
 use crate::screen;
 use crate::types::{MouseButton, Point, Rect};
 use crate::window;
+use image::{ImageFormat, Rgba, RgbaImage};
+use serde::{Deserialize, Serialize};
+use std::io::Cursor;
+use uiautomation::core::UIAutomation;
+use uiautomation::types::Handle;
 
 /// A cataloged interactive UI element detected in a window.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,26 +39,52 @@ pub struct SomSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum StaleTargetReason {
-    WindowClosed { hwnd: isize },
-    ForegroundChanged { expected_hwnd: isize, actual_hwnd: isize, actual_title: String },
-    WindowMoved { dx: i32, dy: i32 },
-    WindowResized { dw: i32, dh: i32 },
-    Occluded { detail: String },
-    AccessDenied { detail: String },
-    MarkNotFound { mark_id: usize },
+    WindowClosed {
+        hwnd: isize,
+    },
+    ForegroundChanged {
+        expected_hwnd: isize,
+        actual_hwnd: isize,
+        actual_title: String,
+    },
+    WindowMoved {
+        dx: i32,
+        dy: i32,
+    },
+    WindowResized {
+        dw: i32,
+        dh: i32,
+    },
+    Occluded {
+        detail: String,
+    },
+    AccessDenied {
+        detail: String,
+    },
+    MarkNotFound {
+        mark_id: usize,
+    },
 }
 
 impl std::fmt::Display for StaleTargetReason {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::WindowClosed { hwnd } => write!(f, "target window HWND {} closed", hwnd),
-            Self::ForegroundChanged { expected_hwnd, actual_hwnd, actual_title } => write!(
+            Self::ForegroundChanged {
+                expected_hwnd,
+                actual_hwnd,
+                actual_title,
+            } => write!(
                 f,
                 "foreground window changed from HWND {} to HWND {} (\"{}\")",
                 expected_hwnd, actual_hwnd, actual_title
             ),
-            Self::WindowMoved { dx, dy } => write!(f, "target window moved by ({:+}, {:+}) px", dx, dy),
-            Self::WindowResized { dw, dh } => write!(f, "target window resized by ({:+}, {:+}) px", dw, dh),
+            Self::WindowMoved { dx, dy } => {
+                write!(f, "target window moved by ({:+}, {:+}) px", dx, dy)
+            }
+            Self::WindowResized { dw, dh } => {
+                write!(f, "target window resized by ({:+}, {:+}) px", dw, dh)
+            }
             Self::Occluded { detail } => write!(f, "target occluded: {}", detail),
             Self::AccessDenied { detail } => write!(f, "access denied: {}", detail),
             Self::MarkNotFound { mark_id } => write!(f, "mark [{}] not found in snapshot", mark_id),
@@ -91,7 +117,12 @@ impl SomSnapshot {
         let clean_title = clean_ui_text(&self.title);
         let mut out = format!(
             "Window: \"{}\" [HWND={}] Bounds: {}x{} at ({}, {})\n",
-            clean_title, self.hwnd, self.window_rect.width, self.window_rect.height, self.window_rect.x, self.window_rect.y
+            clean_title,
+            self.hwnd,
+            self.window_rect.width,
+            self.window_rect.height,
+            self.window_rect.x,
+            self.window_rect.y
         );
 
         let mut tools_and_buttons = Vec::new();
@@ -100,7 +131,10 @@ impl SomSnapshot {
         let mut menus_and_other = Vec::new();
 
         for el in &self.elements {
-            if matches!(el.control_type.as_str(), "Group" | "Window" | "Pane" | "TitleBar") {
+            if matches!(
+                el.control_type.as_str(),
+                "Group" | "Window" | "Pane" | "TitleBar"
+            ) {
                 continue;
             }
             let raw_label = if !el.name.trim().is_empty() {
@@ -115,35 +149,65 @@ impl SomSnapshot {
                 continue;
             }
 
-            let val_suffix = el.value.as_ref().map(|v| {
-                let cv = clean_ui_text(v);
-                format!("=\"{}\"", truncate_str(&cv, 28))
-            }).unwrap_or_default();
+            let val_suffix = el
+                .value
+                .as_ref()
+                .map(|v| {
+                    let cv = clean_ui_text(v);
+                    format!("=\"{}\"", truncate_str(&cv, 28))
+                })
+                .unwrap_or_default();
 
             let label = truncate_str(&raw_label, 42);
-            let entry = format!("[{:02}] \"{}\"{} ({},{})", el.mark_id, label, val_suffix, el.center.x, el.center.y);
+            let entry = format!(
+                "[{:02}] \"{}\"{} ({},{})",
+                el.mark_id, label, val_suffix, el.center.x, el.center.y
+            );
             match el.control_type.as_str() {
                 "ListItem" => palette_items.push(entry),
-                "Button" | "RadioButton" | "SplitButton" | "CheckBox" => tools_and_buttons.push(entry),
-                "Edit" | "Document" | "ComboBox" | "Spinner" | "Slider" | "ProgressBar" => inputs.push(entry),
+                "Button" | "RadioButton" | "SplitButton" | "CheckBox" => {
+                    tools_and_buttons.push(entry)
+                }
+                "Edit" | "Document" | "ComboBox" | "Spinner" | "Slider" | "ProgressBar" => {
+                    inputs.push(entry)
+                }
                 _ => {
                     let short_name = truncate_str(&raw_label, 35);
-                    menus_and_other.push(format!("[{:02}] \"{}\"{} ({},{})", el.mark_id, short_name, val_suffix, el.center.x, el.center.y));
+                    menus_and_other.push(format!(
+                        "[{:02}] \"{}\"{} ({},{})",
+                        el.mark_id, short_name, val_suffix, el.center.x, el.center.y
+                    ));
                 }
             }
         }
 
         if !tools_and_buttons.is_empty() {
-            out.push_str(&format!("Tools/Buttons ({}): {}\n", tools_and_buttons.len(), tools_and_buttons.join(" | ")));
+            out.push_str(&format!(
+                "Tools/Buttons ({}): {}\n",
+                tools_and_buttons.len(),
+                tools_and_buttons.join(" | ")
+            ));
         }
         if !palette_items.is_empty() {
-            out.push_str(&format!("Palette/Items ({}): {}\n", palette_items.len(), palette_items.join(" | ")));
+            out.push_str(&format!(
+                "Palette/Items ({}): {}\n",
+                palette_items.len(),
+                palette_items.join(" | ")
+            ));
         }
         if !inputs.is_empty() {
-            out.push_str(&format!("Inputs/Controls ({}): {}\n", inputs.len(), inputs.join(" | ")));
+            out.push_str(&format!(
+                "Inputs/Controls ({}): {}\n",
+                inputs.len(),
+                inputs.join(" | ")
+            ));
         }
         if !menus_and_other.is_empty() {
-            out.push_str(&format!("Menus/Other ({}): {}\n", menus_and_other.len(), menus_and_other.join(" | ")));
+            out.push_str(&format!(
+                "Menus/Other ({}): {}\n",
+                menus_and_other.len(),
+                menus_and_other.join(" | ")
+            ));
         }
         out
     }
@@ -153,7 +217,8 @@ impl SomSnapshot {
         let q = name_substr.to_lowercase();
         // 1. Exact name or automation_id match on non-Group controls (Button, RadioButton, ListItem, etc.)
         if let Some(el) = self.elements.iter().find(|el| {
-            (el.name.to_lowercase() == q || el.automation_id.to_lowercase() == q) && el.control_type != "Group"
+            (el.name.to_lowercase() == q || el.automation_id.to_lowercase() == q)
+                && el.control_type != "Group"
         }) {
             return Some(el);
         }
@@ -163,12 +228,15 @@ impl SomSnapshot {
         }
         // 3. Substring match on non-Group controls
         if let Some(el) = self.elements.iter().find(|el| {
-            (el.name.to_lowercase().contains(&q) || el.automation_id.to_lowercase().contains(&q)) && el.control_type != "Group"
+            (el.name.to_lowercase().contains(&q) || el.automation_id.to_lowercase().contains(&q))
+                && el.control_type != "Group"
         }) {
             return Some(el);
         }
         // 4. Fallback substring match
-        self.elements.iter().find(|el| el.name.to_lowercase().contains(&q))
+        self.elements
+            .iter()
+            .find(|el| el.name.to_lowercase().contains(&q))
     }
 
     /// Finds an element by its numeric mark identifier.
@@ -250,16 +318,17 @@ impl SomSnapshot {
 
     /// Clicks on an element matching a name substring.
     pub fn click_element_by_name(&self, name_substr: &str) -> Result<()> {
-        let el = self
-            .find_by_name(name_substr)
-            .ok_or_else(|| CuError::NotFound(format!("Element matching \"{}\" not found", name_substr)))?;
+        let el = self.find_by_name(name_substr).ok_or_else(|| {
+            CuError::NotFound(format!("Element matching \"{}\" not found", name_substr))
+        })?;
         mouse::click(MouseButton::Left, Some(el.center))
     }
 
     /// Overlays numbered high-contrast visual badges onto an existing PNG image buffer
     /// whose top-left screen origin is `(region.x, region.y)`.
     pub fn annotate_png_bytes(&self, raw_png_bytes: &[u8], region: Rect) -> Result<Vec<u8>> {
-        let img = image::load_from_memory(raw_png_bytes).map_err(|e| CuError::Image(e.to_string()))?;
+        let img =
+            image::load_from_memory(raw_png_bytes).map_err(|e| CuError::Image(e.to_string()))?;
         let mut rgba = img.to_rgba8();
 
         for el in &self.elements {
@@ -330,7 +399,11 @@ pub fn capture_som(hwnd: isize) -> Result<SomSnapshot> {
     for el in raw_elements {
         let name = clean_ui_text(&el.get_name().unwrap_or_default());
         let automation_id = clean_ui_text(&el.get_automation_id().unwrap_or_default());
-        let control_type = format!("{:?}", el.get_control_type().unwrap_or(uiautomation::controls::ControlType::Custom));
+        let control_type = format!(
+            "{:?}",
+            el.get_control_type()
+                .unwrap_or(uiautomation::controls::ControlType::Custom)
+        );
         let r = el.get_bounding_rectangle().unwrap_or_default();
         let width = r.get_width().max(0) as u32;
         let height = r.get_height().max(0) as u32;
@@ -352,7 +425,9 @@ pub fn capture_som(hwnd: isize) -> Result<SomSnapshot> {
 
         // Extract live value for Edit, ComboBox, Slider, Spinner, Document, ProgressBar controls safely
         let value = match control_type.as_str() {
-            "Edit" | "ComboBox" | "Slider" | "Spinner" | "Document" | "ProgressBar" => crate::uia::get_element_value(&el),
+            "Edit" | "ComboBox" | "Slider" | "Spinner" | "Document" | "ProgressBar" => {
+                crate::uia::get_element_value(&el)
+            }
             _ => None,
         };
 
@@ -367,9 +442,7 @@ pub fn capture_som(hwnd: isize) -> Result<SomSnapshot> {
 
         // Deduplicate overlapping marks or inner Text labels of Buttons/TabItems within 8px with the same name
         if elements.iter().any(|prev: &InteractiveElement| {
-            prev.name == name
-                && (prev.center.x - cx).abs() <= 8
-                && (prev.center.y - cy).abs() <= 8
+            prev.name == name && (prev.center.x - cx).abs() <= 8 && (prev.center.y - cy).abs() <= 8
         }) {
             continue;
         }
@@ -386,7 +459,12 @@ pub fn capture_som(hwnd: isize) -> Result<SomSnapshot> {
             control_type,
             automation_id,
             value,
-            rect: Rect { x, y, width, height },
+            rect: Rect {
+                x,
+                y,
+                width,
+                height,
+            },
             center: Point { x: cx, y: cy },
             rel_center: (rel_x, rel_y),
             is_enabled: el.is_enabled().unwrap_or(true),
@@ -427,7 +505,14 @@ fn traverse_interactive(
             let ct_name = format!("{:?}", ct);
             let is_container = matches!(
                 ct_name.as_str(),
-                "Window" | "Group" | "Pane" | "TitleBar" | "ToolBar" | "MenuBar" | "StatusBar" | "ScrollBar"
+                "Window"
+                    | "Group"
+                    | "Pane"
+                    | "TitleBar"
+                    | "ToolBar"
+                    | "MenuBar"
+                    | "StatusBar"
+                    | "ScrollBar"
             );
             let is_actionable = matches!(
                 ct_name.as_str(),

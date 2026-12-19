@@ -113,11 +113,7 @@ pub fn find_color_in_region(
 }
 
 /// Counts the percentage (0.0 .. 1.0) of pixels in `region` matching `target_rgb` within `tolerance`.
-pub fn count_color_ratio(
-    region: Rect,
-    target_rgb: (u8, u8, u8),
-    tolerance: u8,
-) -> Result<f64> {
+pub fn count_color_ratio(region: Rect, target_rgb: (u8, u8, u8), tolerance: u8) -> Result<f64> {
     let w = region.width.max(1);
     let h = region.height.max(1);
     let total_pixels = (w * h) as f64;
@@ -188,41 +184,42 @@ impl PixelDiff {
         }
         let ratio = (changed as f64) / (before.len() as f64);
 
-        let (region_changed_pixels, region_total_pixels, region_ratio) =
-            if let Some(area) = focus {
-                if grid_w > 0 && grid_h > 0 && before.len() == grid_w * grid_h {
-                    let x0 = ((area.x.clamp(0.0, 1.0) * grid_w as f64).floor() as usize)
-                        .min(grid_w - 1);
-                    let y0 = ((area.y.clamp(0.0, 1.0) * grid_h as f64).floor() as usize)
-                        .min(grid_h - 1);
-                    let x1 = (((area.x + area.width).clamp(0.0, 1.0) * grid_w as f64).ceil()
-                        as usize)
-                        .clamp(x0 + 1, grid_w);
-                    let y1 = (((area.y + area.height).clamp(0.0, 1.0) * grid_h as f64).ceil()
-                        as usize)
-                        .clamp(y0 + 1, grid_h);
-                    let mut inside = 0usize;
-                    let mut total = 0usize;
-                    for y in y0..y1 {
-                        let row = y * grid_w;
-                        for x in x0..x1 {
-                            total += 1;
-                            if before[row + x].abs_diff(after[row + x]) > threshold {
-                                inside += 1;
-                            }
+        let (region_changed_pixels, region_total_pixels, region_ratio) = if let Some(area) = focus {
+            if grid_w > 0 && grid_h > 0 && before.len() == grid_w * grid_h {
+                let x0 =
+                    ((area.x.clamp(0.0, 1.0) * grid_w as f64).floor() as usize).min(grid_w - 1);
+                let y0 =
+                    ((area.y.clamp(0.0, 1.0) * grid_h as f64).floor() as usize).min(grid_h - 1);
+                let x1 = (((area.x + area.width).clamp(0.0, 1.0) * grid_w as f64).ceil() as usize)
+                    .clamp(x0 + 1, grid_w);
+                let y1 = (((area.y + area.height).clamp(0.0, 1.0) * grid_h as f64).ceil() as usize)
+                    .clamp(y0 + 1, grid_h);
+                let mut inside = 0usize;
+                let mut total = 0usize;
+                for y in y0..y1 {
+                    let row = y * grid_w;
+                    for x in x0..x1 {
+                        total += 1;
+                        if before[row + x].abs_diff(after[row + x]) > threshold {
+                            inside += 1;
                         }
                     }
-                    if total > 0 {
-                        (Some(inside), Some(total), Some(inside as f64 / total as f64))
-                    } else {
-                        (None, None, None)
-                    }
+                }
+                if total > 0 {
+                    (
+                        Some(inside),
+                        Some(total),
+                        Some(inside as f64 / total as f64),
+                    )
                 } else {
                     (None, None, None)
                 }
             } else {
                 (None, None, None)
-            };
+            }
+        } else {
+            (None, None, None)
+        };
 
         Self {
             total_pixels: before.len(),

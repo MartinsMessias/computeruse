@@ -1,6 +1,6 @@
+use computeruse::{AgentAction, ComputerUse, Observation, Result};
 use std::thread;
 use std::time::Duration;
-use computeruse::{AgentAction, ComputerUse, Observation, Result};
 
 fn main() -> Result<()> {
     println!("============================================================");
@@ -119,7 +119,9 @@ fn main() -> Result<()> {
     // Capture screenshot of final state
     thread::sleep(Duration::from_millis(500));
     if let Ok(shot) = ComputerUse::screenshot_active_window() {
-        if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &shot.png_base64) {
+        if let Ok(bytes) =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &shot.png_base64)
+        {
             let _ = std::fs::write("autonomous_loop_verified.png", bytes);
             println!("Saved final verification capture to 'autonomous_loop_verified.png'!");
         }

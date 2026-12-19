@@ -10,7 +10,10 @@ fn send_key(inp: INPUT) -> Result<()> {
         let sent = SendInput(&[inp], std::mem::size_of::<INPUT>() as i32);
         if sent == 0 {
             let last_err = windows::Win32::Foundation::GetLastError();
-            return Err(CuError::Windows(format!("SendInput failed: {:?}", last_err)));
+            return Err(CuError::Windows(format!(
+                "SendInput failed: {:?}",
+                last_err
+            )));
         }
     }
     Ok(())
@@ -38,7 +41,9 @@ pub fn make_keyboard_input(vk: u16, scan: u16, flags: u32) -> INPUT {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(vk),
                 wScan: final_scan,
-                dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS(final_flags),
+                dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS(
+                    final_flags,
+                ),
                 time: 0,
                 dwExtraInfo: crate::desktop::CU_OWN_INPUT_TAG,
             },
@@ -184,7 +189,8 @@ pub fn paste_text(text: &str) -> Result<()> {
 }
 
 pub fn key_press(name: &str) -> Result<()> {
-    let vk = resolve_vk(name).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", name)))?;
+    let vk =
+        resolve_vk(name).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", name)))?;
     let down = make_keyboard_input(vk, 0, 0);
     let up = make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0);
     send_key(down)?;
@@ -194,12 +200,14 @@ pub fn key_press(name: &str) -> Result<()> {
 }
 
 pub fn key_down(name: &str) -> Result<()> {
-    let vk = resolve_vk(name).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", name)))?;
+    let vk =
+        resolve_vk(name).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", name)))?;
     send_key(make_keyboard_input(vk, 0, 0))
 }
 
 pub fn key_up(name: &str) -> Result<()> {
-    let vk = resolve_vk(name).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", name)))?;
+    let vk =
+        resolve_vk(name).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", name)))?;
     send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0))
 }
 

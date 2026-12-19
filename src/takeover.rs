@@ -53,10 +53,7 @@ static HOOK_GATE: OnceLock<Mutex<Option<std::thread::JoinHandle<()>>>> = OnceLoc
 
 #[inline]
 pub fn monotonic_ms() -> u64 {
-    MONO_ORIGIN
-        .get_or_init(Instant::now)
-        .elapsed()
-        .as_millis() as u64
+    MONO_ORIGIN.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 /// Returns milliseconds elapsed since the last physical human mouse click, wheel, or key press
@@ -168,10 +165,8 @@ fn run_hook_pump(ready: std::sync::Arc<(Mutex<bool>, std::sync::Condvar)>) {
         if code >= 0 && lparam.0 != 0 {
             let info = &*(lparam.0 as *const MSLLHOOKSTRUCT);
             let msg = wparam.0 as u32;
-            let is_button_or_wheel = matches!(
-                msg,
-                0x0201 | 0x0204 | 0x0207 | 0x020B | 0x020A | 0x020E
-            );
+            let is_button_or_wheel =
+                matches!(msg, 0x0201 | 0x0204 | 0x0207 | 0x020B | 0x020A | 0x020E);
             if is_own_input_tag(info.dwExtraInfo) {
                 OWN_EVENTS.fetch_add(1, Ordering::Relaxed);
             } else {
@@ -259,7 +254,12 @@ pub struct HumanTakeoverMonitor {
 impl Default for HumanTakeoverMonitor {
     fn default() -> Self {
         let enabled = std::env::var("CU_HUMAN_TAKEOVER")
-            .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "on" | "yes"))
+            .map(|v| {
+                matches!(
+                    v.trim().to_lowercase().as_str(),
+                    "1" | "true" | "on" | "yes"
+                )
+            })
             .unwrap_or(false);
         Self::new(enabled)
     }
@@ -427,7 +427,10 @@ impl HumanTakeoverMonitor {
                     return Some(self.yield_control(
                         now_ms,
                         HumanTakeoverKind::FrontAppSwitched,
-                        format!("Active application changed from PID {} to PID {}.", exp, cur),
+                        format!(
+                            "Active application changed from PID {} to PID {}.",
+                            exp, cur
+                        ),
                     ));
                 }
             }
@@ -462,7 +465,10 @@ impl HumanTakeoverMonitor {
                 return Some(self.yield_control(
                     now_ms,
                     HumanTakeoverKind::HardwareInput,
-                    format!("Physical keyboard or mouse input detected ({} ms ago).", idle_ms),
+                    format!(
+                        "Physical keyboard or mouse input detected ({} ms ago).",
+                        idle_ms
+                    ),
                 ));
             }
         }

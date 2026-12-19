@@ -1,4 +1,9 @@
 use computeruse::*;
+use std::sync::Mutex;
+
+/// Serializes desktop-mutating / pixel-sampling tests so parallel `cargo test` never races
+/// between window resizing (`snap_window`) and screen pixel assertions.
+static DESKTOP_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn screen_size_nonzero() {
@@ -29,7 +34,13 @@ fn clipboard_roundtrip() {
     let got = ComputerUse::clipboard_get().unwrap();
     assert_eq!(got, msg);
     // 2. Test image clipboard (CF_BITMAP) and restore text clipboard
-    ComputerUse::clipboard_set_image_from_region(Rect { x: 10, y: 10, width: 64, height: 64 }).unwrap();
+    ComputerUse::clipboard_set_image_from_region(Rect {
+        x: 10,
+        y: 10,
+        width: 64,
+        height: 64,
+    })
+    .unwrap();
     let _ = ComputerUse::clipboard_set(msg);
 }
 
@@ -63,7 +74,9 @@ fn screenshot_all_monitors() {
 fn list_processes_nonempty() {
     let p = ComputerUse::list_processes().unwrap();
     assert!(!p.is_empty());
-    assert!(p.iter().any(|x| x.exe_name.to_lowercase().contains("cu") || x.exe_name.to_lowercase().contains("opencode") || x.exe_name.to_lowercase().contains("explorer")));
+    assert!(p.iter().any(|x| x.exe_name.to_lowercase().contains("cu")
+        || x.exe_name.to_lowercase().contains("opencode")
+        || x.exe_name.to_lowercase().contains("explorer")));
 }
 
 #[test]
@@ -137,7 +150,12 @@ fn pillar1_som_categorized_truncation() {
         hwnd: 1234,
         pid: 42,
         title: "TestApp".into(),
-        window_rect: Rect { x: 0, y: 0, width: 800, height: 600 },
+        window_rect: Rect {
+            x: 0,
+            y: 0,
+            width: 800,
+            height: 600,
+        },
         elements: vec![
             InteractiveElement {
                 mark_id: 1,
@@ -145,7 +163,12 @@ fn pillar1_som_categorized_truncation() {
                 control_type: "Button".into(),
                 automation_id: "btnSubmit".into(),
                 value: None,
-                rect: Rect { x: 10, y: 10, width: 80, height: 30 },
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    width: 80,
+                    height: 30,
+                },
                 center: Point { x: 50, y: 25 },
                 rel_center: (0.06, 0.04),
                 is_enabled: true,
@@ -156,18 +179,29 @@ fn pillar1_som_categorized_truncation() {
                 control_type: "Edit".into(),
                 automation_id: "txtSearch".into(),
                 value: Some("rust".into()),
-                rect: Rect { x: 100, y: 10, width: 200, height: 30 },
+                rect: Rect {
+                    x: 100,
+                    y: 10,
+                    width: 200,
+                    height: 30,
+                },
                 center: Point { x: 200, y: 25 },
                 rel_center: (0.25, 0.04),
                 is_enabled: true,
             },
             InteractiveElement {
                 mark_id: 3,
-                name: "This is a very long passive status text that exceeds thirty five characters".into(),
+                name: "This is a very long passive status text that exceeds thirty five characters"
+                    .into(),
                 control_type: "Text".into(),
                 automation_id: "lblStatus".into(),
                 value: None,
-                rect: Rect { x: 10, y: 500, width: 600, height: 20 },
+                rect: Rect {
+                    x: 10,
+                    y: 500,
+                    width: 600,
+                    height: 20,
+                },
                 center: Point { x: 310, y: 510 },
                 rel_center: (0.38, 0.85),
                 is_enabled: true,
@@ -177,7 +211,9 @@ fn pillar1_som_categorized_truncation() {
     let digest = snap.to_compact_prompt();
     assert!(digest.contains("Tools/Buttons (1): [01] \"Submit\" (50,25)"));
     assert!(digest.contains("Inputs/Controls (1): [02] \"Search Query\"=\"rust\" (200,25)"));
-    assert!(digest.contains("Menus/Other (1): [03] \"This is a very long passive stat...\" (310,510)"));
+    assert!(
+        digest.contains("Menus/Other (1): [03] \"This is a very long passive stat...\" (310,510)")
+    );
 }
 
 #[test]
@@ -187,10 +223,20 @@ fn pillar2_flexible_batch_action_parsing() {
     let a3 = serde_json::json!({"ClickMark": {"mark_id": 7}});
     let a4 = serde_json::json!({"type": "wait_for_change", "timeout_ms": 500});
 
-    assert!(matches!(AgentAction::from_flexible_json(&a1).unwrap(), AgentAction::ClickName { ref name } if name == "File"));
-    assert!(matches!(AgentAction::from_flexible_json(&a2).unwrap(), AgentAction::TypeText { ref text } if text == "Hello World"));
-    assert!(matches!(AgentAction::from_flexible_json(&a3).unwrap(), AgentAction::ClickMark { mark_id: 7, .. }));
-    assert!(matches!(AgentAction::from_flexible_json(&a4).unwrap(), AgentAction::WaitForChange { timeout_ms: 500 }));
+    assert!(
+        matches!(AgentAction::from_flexible_json(&a1).unwrap(), AgentAction::ClickName { ref name } if name == "File")
+    );
+    assert!(
+        matches!(AgentAction::from_flexible_json(&a2).unwrap(), AgentAction::TypeText { ref text } if text == "Hello World")
+    );
+    assert!(matches!(
+        AgentAction::from_flexible_json(&a3).unwrap(),
+        AgentAction::ClickMark { mark_id: 7, .. }
+    ));
+    assert!(matches!(
+        AgentAction::from_flexible_json(&a4).unwrap(),
+        AgentAction::WaitForChange { timeout_ms: 500 }
+    ));
 }
 
 #[test]
@@ -211,8 +257,14 @@ fn pillar4_reactive_wait_for_change() {
 
 #[test]
 fn keyboard_punctuation_vk_resolution() {
-    for key in ["+", "plus", "-", "minus", "=", "/", ".", ",", ";", "'", "[", "]", "\\", "`", "apps"] {
-        assert!(computeruse::keyboard::resolve_vk(key).is_some(), "Failed to resolve VK for '{}'", key);
+    for key in [
+        "+", "plus", "-", "minus", "=", "/", ".", ",", ";", "'", "[", "]", "\\", "`", "apps",
+    ] {
+        assert!(
+            computeruse::keyboard::resolve_vk(key).is_some(),
+            "Failed to resolve VK for '{}'",
+            key
+        );
     }
 }
 
@@ -232,7 +284,13 @@ fn som_annotated_image_generation() {
 
 #[test]
 fn pixel_visual_checksum_and_color_search() {
-    let reg = Rect { x: 50, y: 50, width: 64, height: 64 };
+    let _guard = DESKTOP_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let reg = Rect {
+        x: 50,
+        y: 50,
+        width: 64,
+        height: 64,
+    };
     let h = ComputerUse::region_visual_checksum(reg).unwrap();
     assert!(h != 0);
     let sample = ComputerUse::get_pixel(Point { x: 60, y: 60 }).unwrap();
@@ -248,7 +306,11 @@ fn window_lookup_o1_and_visible_priority() {
     let elapsed_us = start.elapsed().as_micros();
     assert_eq!(by_hwnd.hwnd, fg.hwnd);
     // O(1) lookup should complete in well under 5,000 microseconds (5ms)
-    assert!(elapsed_us < 5000, "find_window_by_hwnd took {}us", elapsed_us);
+    assert!(
+        elapsed_us < 5000,
+        "find_window_by_hwnd took {}us",
+        elapsed_us
+    );
     assert!(computeruse::window::find_window_by_hwnd(0).is_err());
     assert!(computeruse::window::find_window_by_hwnd(-99999999).is_err());
 }
@@ -271,10 +333,20 @@ fn agent_high_leverage_actions_parsing_and_wait_for_text() {
     let f3 = serde_json::json!({"action": "hover_mark", "mark_id": 2});
     let f4 = serde_json::json!({"type": "wait_for_text", "text": "Window", "timeout_ms": 500});
 
-    assert!(matches!(AgentAction::from_flexible_json(&f1).unwrap(), AgentAction::FillMark { mark_id: 3, ref text, clear: Some(true), submit: Some(true) } if text == "hello"));
-    assert!(matches!(AgentAction::from_flexible_json(&f2).unwrap(), AgentAction::RightClickMark { mark_id: 5 }));
-    assert!(matches!(AgentAction::from_flexible_json(&f3).unwrap(), AgentAction::HoverMark { mark_id: 2 }));
-    assert!(matches!(AgentAction::from_flexible_json(&f4).unwrap(), AgentAction::WaitForText { ref text, timeout_ms: Some(500) } if text == "Window"));
+    assert!(
+        matches!(AgentAction::from_flexible_json(&f1).unwrap(), AgentAction::FillMark { mark_id: 3, ref text, clear: Some(true), submit: Some(true) } if text == "hello")
+    );
+    assert!(matches!(
+        AgentAction::from_flexible_json(&f2).unwrap(),
+        AgentAction::RightClickMark { mark_id: 5 }
+    ));
+    assert!(matches!(
+        AgentAction::from_flexible_json(&f3).unwrap(),
+        AgentAction::HoverMark { mark_id: 2 }
+    ));
+    assert!(
+        matches!(AgentAction::from_flexible_json(&f4).unwrap(), AgentAction::WaitForText { ref text, timeout_ms: Some(500) } if text == "Window")
+    );
 
     // Test wait_for_text against the active foreground window's own title
     let fg = ComputerUse::foreground_window().unwrap();
@@ -292,17 +364,34 @@ fn human_parity_scancodes_modifiers_and_image_clipboard() {
     // 1. Hardware scancode + ExtendedKey bit verification
     let up_inp = computeruse::keyboard::make_keyboard_input(0x26, 0, 0); // VK_UP
     unsafe {
-        assert!(up_inp.Anonymous.ki.wScan != 0, "Hardware scancode must be populated");
-        assert!((up_inp.Anonymous.ki.dwFlags.0 & 1) != 0, "KEYEVENTF_EXTENDEDKEY must be set for arrow keys");
+        assert!(
+            up_inp.Anonymous.ki.wScan != 0,
+            "Hardware scancode must be populated"
+        );
+        assert!(
+            (up_inp.Anonymous.ki.dwFlags.0 & 1) != 0,
+            "KEYEVENTF_EXTENDEDKEY must be set for arrow keys"
+        );
     }
 
     // 2. Modified Click / DragMarkToMark / TripleClick JSON parsing
-    let m1 = serde_json::json!({"type": "click_mark", "mark_id": 4, "modifiers": ["ctrl", "shift"]});
+    let m1 =
+        serde_json::json!({"type": "click_mark", "mark_id": 4, "modifiers": ["ctrl", "shift"]});
     let m2 = serde_json::json!({"type": "drag_mark_to_mark", "from_mark": 1, "to_mark": 9, "modifiers": ["alt"]});
     let m3 = serde_json::json!({"type": "triple_click", "mark_id": 2});
-    assert!(matches!(AgentAction::from_flexible_json(&m1).unwrap(), AgentAction::ClickMark { mark_id: 4, modifiers: Some(ref mods) } if mods.len() == 2));
-    assert!(matches!(AgentAction::from_flexible_json(&m2).unwrap(), AgentAction::DragMarkToMark { from_mark: 1, to_mark: 9, modifiers: Some(ref mods) } if mods[0] == "alt"));
-    assert!(matches!(AgentAction::from_flexible_json(&m3).unwrap(), AgentAction::TripleClick { mark_id: Some(2), .. }));
+    assert!(
+        matches!(AgentAction::from_flexible_json(&m1).unwrap(), AgentAction::ClickMark { mark_id: 4, modifiers: Some(ref mods) } if mods.len() == 2)
+    );
+    assert!(
+        matches!(AgentAction::from_flexible_json(&m2).unwrap(), AgentAction::DragMarkToMark { from_mark: 1, to_mark: 9, modifiers: Some(ref mods) } if mods[0] == "alt")
+    );
+    assert!(matches!(
+        AgentAction::from_flexible_json(&m3).unwrap(),
+        AgentAction::TripleClick {
+            mark_id: Some(2),
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -318,20 +407,28 @@ fn system_file_association_and_sound() {
     assert!(res.is_ok());
 
     // Window snap validation (restore original state afterwards so tests don't disrupt user's window)
-    let fg = ComputerUse::foreground_window().unwrap();
-    let was_max = fg.is_maximized;
-    let orig_rect = fg.rect;
-    let snapped = ComputerUse::snap_window(fg.hwnd, "center");
-    assert!(snapped.is_ok());
-    if was_max {
-        let _ = ComputerUse::maximize_window(fg.hwnd);
-    } else {
-        let _ = ComputerUse::move_resize_window(fg.hwnd, orig_rect);
+    {
+        let _guard = DESKTOP_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let fg = ComputerUse::foreground_window().unwrap();
+        let was_max = fg.is_maximized;
+        let orig_rect = fg.rect;
+        let snapped = ComputerUse::snap_window(fg.hwnd, "center");
+        assert!(snapped.is_ok());
+        if was_max {
+            let _ = ComputerUse::maximize_window(fg.hwnd);
+        } else {
+            let _ = ComputerUse::move_resize_window(fg.hwnd, orig_rect);
+        }
     }
 
     // Color ratio test
     let sample = ComputerUse::get_pixel(Point { x: 50, y: 50 }).unwrap();
-    let reg = Rect { x: 45, y: 45, width: 20, height: 20 };
+    let reg = Rect {
+        x: 45,
+        y: 45,
+        width: 20,
+        height: 20,
+    };
     let ratio = ComputerUse::count_color_ratio(reg, sample, 255).unwrap();
     assert!((ratio - 1.0).abs() < 1e-4);
 }
@@ -373,7 +470,10 @@ fn speed_optimizations_and_fuzzy_search() {
 fn som_sanitization_crop_annotation_and_modal_check() {
     // 1. Verify clean_ui_text strips \r, \n, and Unicode bidi control marks
     let dirty = "Clock 21:53\r\n\u{200e}03/\u{200e}11/\u{200e}2026   Extra";
-    assert_eq!(computeruse::som::clean_ui_text(dirty), "Clock 21:53 03/11/2026 Extra");
+    assert_eq!(
+        computeruse::som::clean_ui_text(dirty),
+        "Clock 21:53 03/11/2026 Extra"
+    );
 
     // 2. Verify modal check runs cleanly
     let modal = ComputerUse::get_blocking_modal(0).unwrap();
@@ -381,7 +481,12 @@ fn som_sanitization_crop_annotation_and_modal_check() {
 
     // 3. Verify fast wait_for_screen_change timeout on static 32x32 region
     let changed = ComputerUse::wait_for_screen_change(
-        Some(Rect { x: 10, y: 10, width: 32, height: 32 }),
+        Some(Rect {
+            x: 10,
+            y: 10,
+            width: 32,
+            height: 32,
+        }),
         40,
         15,
     )
@@ -391,10 +496,17 @@ fn som_sanitization_crop_annotation_and_modal_check() {
     // 4. Verify cropped screenshot badge annotation
     let fg = ComputerUse::foreground_window().unwrap();
     let som = ComputerUse::som_snapshot(fg.hwnd).unwrap();
-    let crop = Rect { x: fg.rect.x, y: fg.rect.y, width: 120, height: 80 };
+    let crop = Rect {
+        x: fg.rect.x,
+        y: fg.rect.y,
+        width: 120,
+        height: 80,
+    };
     let shot = ComputerUse::screenshot_region(crop, None).unwrap();
     use base64::Engine;
-    let raw_bytes = base64::engine::general_purpose::STANDARD.decode(&shot.png_base64).unwrap();
+    let raw_bytes = base64::engine::general_purpose::STANDARD
+        .decode(&shot.png_base64)
+        .unwrap();
     let annotated = som.annotate_png_bytes(&raw_bytes, crop).unwrap();
     assert!(annotated.len() > 50);
 }
@@ -402,10 +514,22 @@ fn som_sanitization_crop_annotation_and_modal_check() {
 #[test]
 fn native_browser_use_utilities_and_actions() {
     // 1. URL & domain normalization
-    assert_eq!(computeruse::browser::normalize_url_or_query("https://rust-lang.org"), "https://rust-lang.org");
-    assert_eq!(computeruse::browser::normalize_url_or_query("github.com/MartinsMessias/computeruse"), "https://github.com/MartinsMessias/computeruse");
-    assert_eq!(computeruse::browser::normalize_url_or_query("localhost:8080/api"), "http://localhost:8080/api");
-    assert_eq!(computeruse::browser::normalize_url_or_query("rust ui automation"), "https://www.google.com/search?q=rust+ui+automation");
+    assert_eq!(
+        computeruse::browser::normalize_url_or_query("https://rust-lang.org"),
+        "https://rust-lang.org"
+    );
+    assert_eq!(
+        computeruse::browser::normalize_url_or_query("github.com/MartinsMessias/computeruse"),
+        "https://github.com/MartinsMessias/computeruse"
+    );
+    assert_eq!(
+        computeruse::browser::normalize_url_or_query("localhost:8080/api"),
+        "http://localhost:8080/api"
+    );
+    assert_eq!(
+        computeruse::browser::normalize_url_or_query("rust ui automation"),
+        "https://www.google.com/search?q=rust+ui+automation"
+    );
 
     // 2. Search engine URL builders
     assert_eq!(
@@ -423,20 +547,186 @@ fn native_browser_use_utilities_and_actions() {
         title: "GitHub - MartinsMessias/computeruse - Google Chrome".into(),
         class_name: "Chrome_WidgetWin_1".into(),
         pid: 1234,
-        rect: Rect { x: 0, y: 0, width: 1920, height: 1080 },
+        rect: Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        },
         is_visible: true,
         is_minimized: false,
         is_maximized: true,
     };
-    assert_eq!(computeruse::browser::identify_browser_window(&chrome_win).as_deref(), Some("Chrome"));
-    assert_eq!(computeruse::browser::strip_browser_suffix(&chrome_win.title), "GitHub - MartinsMessias/computeruse");
+    assert_eq!(
+        computeruse::browser::identify_browser_window(&chrome_win).as_deref(),
+        Some("Chrome")
+    );
+    assert_eq!(
+        computeruse::browser::strip_browser_suffix(&chrome_win.title),
+        "GitHub - MartinsMessias/computeruse"
+    );
 
     // 4. Flexible AgentAction parsing for browser actions
-    let b1 = serde_json::json!({"action": "browser_navigate", "url": "github.com", "new_tab": true});
+    let b1 =
+        serde_json::json!({"action": "browser_navigate", "url": "github.com", "new_tab": true});
     let b2 = serde_json::json!({"type": "browser_search", "query": "rust mcp", "engine": "google"});
     let b3 = serde_json::json!({"action": "browser_action", "cmd": "next_tab"});
 
-    assert!(matches!(AgentAction::from_flexible_json(&b1).unwrap(), AgentAction::BrowserNavigate { ref url, new_tab: Some(true) } if url == "github.com"));
-    assert!(matches!(AgentAction::from_flexible_json(&b2).unwrap(), AgentAction::BrowserSearch { ref query, ref engine, .. } if query == "rust mcp" && engine.as_deref() == Some("google")));
-    assert!(matches!(AgentAction::from_flexible_json(&b3).unwrap(), AgentAction::BrowserAction { ref browser_action, .. } if browser_action == "next_tab"));
+    assert!(
+        matches!(AgentAction::from_flexible_json(&b1).unwrap(), AgentAction::BrowserNavigate { ref url, new_tab: Some(true) } if url == "github.com")
+    );
+    assert!(
+        matches!(AgentAction::from_flexible_json(&b2).unwrap(), AgentAction::BrowserSearch { ref query, ref engine, .. } if query == "rust mcp" && engine.as_deref() == Some("google"))
+    );
+    assert!(
+        matches!(AgentAction::from_flexible_json(&b3).unwrap(), AgentAction::BrowserAction { ref browser_action, .. } if browser_action == "next_tab")
+    );
+}
+
+#[test]
+fn p0_input_provenance_uipi_integrity_and_hittest() {
+    // 1. Verify every synthetic keyboard input carries CU_OWN_INPUT_TAG
+    let key_inp = computeruse::keyboard::make_keyboard_input(0x41, 0, 0);
+    unsafe {
+        assert!(
+            computeruse::desktop::is_own_input_tag(key_inp.Anonymous.ki.dwExtraInfo),
+            "Synthetic keyboard events must carry CU_OWN_INPUT_TAG"
+        );
+    }
+
+    // 2. Verify process integrity level & UIPI helper on current process
+    let il = computeruse::desktop::current_process_integrity_level().unwrap();
+    assert!(il >= computeruse::desktop::INTEGRITY_MEDIUM);
+    assert!(computeruse::desktop::can_drive_process(std::process::id()));
+    assert!(computeruse::desktop::is_input_desktop_open());
+
+    // 3. Verify foreground window UIPI check & hit-test on a non-minimized foreground window
+    let fg = ComputerUse::foreground_window().unwrap();
+    assert!(ComputerUse::ensure_can_drive_window(fg.hwnd).is_ok());
+    assert!(computeruse::window::process_name_for_pid(std::process::id()).is_some());
+}
+
+#[test]
+fn p0_som_target_revalidation_and_pixel_diff() {
+    let fg = ComputerUse::foreground_window().unwrap();
+    let mut som = ComputerUse::som_snapshot(fg.hwnd).unwrap();
+    assert_eq!(som.pid, fg.pid);
+
+    // Fresh snapshot revalidates cleanly
+    assert!(som.revalidate_window(4, false).is_ok());
+    assert!(matches!(
+        som.revalidate_mark(999_999, 4, false),
+        Err(StaleTargetReason::MarkNotFound { mark_id: 999_999 })
+    ));
+
+    // Shifted window rect is immediately flagged as WindowMoved
+    som.window_rect.x += 500;
+    assert!(matches!(
+        som.revalidate_window(4, false),
+        Err(StaleTargetReason::WindowMoved { dx: -500, dy: 0 })
+    ));
+
+    // Quantitative grayscale PixelDiff on synthetic & live luma grids
+    let before = vec![100u8; 32 * 20];
+    let mut after = before.clone();
+    assert_eq!(
+        PixelDiff::compute(&before, &after, 32, 20, 12, None).changed_pixels,
+        0
+    );
+    for px in after.iter_mut().take(64) {
+        *px = 200;
+    }
+    let diff = PixelDiff::compute(
+        &before,
+        &after,
+        32,
+        20,
+        12,
+        Some(NormalizedRegion {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 0.2,
+        }),
+    );
+    assert_eq!(diff.changed_pixels, 64);
+    assert!(diff.exceeds(0.05, 0.2));
+
+    let live_grid = computeruse::pixel::capture_luma_grid(
+        Rect {
+            x: 10,
+            y: 10,
+            width: 64,
+            height: 40,
+        },
+        16,
+        10,
+    )
+    .unwrap();
+    assert_eq!(live_grid.len(), 160);
+}
+
+#[test]
+fn p1_diagnostics_doctor_and_focused_edit() {
+    let report = ComputerUse::diagnostics();
+    assert!(report.dpi_v2_initialized);
+    assert!(report.input_desktop_open);
+    assert!(report.uia_responsive);
+    assert!(report.screen_capture_ok);
+    assert!(report.monitor_count >= 1);
+    assert!(report.healthy);
+    assert!(!report.integrity_level.is_empty());
+
+    // Focused edit inspection should never panic (may return Ok or NotFound depending on focus)
+    let _ = ComputerUse::focused_edit();
+}
+
+#[test]
+fn p1_safety_policy_takeover_and_mcp_tool_uniqueness() {
+    // 1. Guarded policy blocks risky action inside AgentEnvironment before injecting input
+    let mut env = AgentEnvironment::new().with_safety_policy(SafetyPolicy {
+        mode: SafetyMode::DraftOnly,
+        ..Default::default()
+    });
+    let err = env
+        .step(AgentAction::ClickName {
+            name: "Send Email".into(),
+        })
+        .unwrap_err();
+    assert!(matches!(err, CuError::PolicyBlocked(_)));
+
+    // 2. Explicit HumanTakeover pause blocks AgentEnvironment::step until resume
+    env.set_policy(SafetyPolicy::default());
+    env.takeover_mut().pause("Integration test takeover pause");
+    let err2 = env.step(AgentAction::Wait { ms: 1 }).unwrap_err();
+    assert!(matches!(err2, CuError::HumanTakeover(_)));
+    env.takeover_mut().resume();
+
+    // 3. Verify all MCP tools are registered with unique names (66 tools)
+    let tools = computeruse::mcp::get_all_tools();
+    assert_eq!(tools.len(), 66, "Expected exactly 66 unique MCP tools");
+    let mut names = std::collections::HashSet::new();
+    for t in &tools {
+        let name = t.get("name").and_then(|v| v.as_str()).unwrap();
+        assert!(
+            names.insert(name.to_string()),
+            "Duplicate MCP tool name: {}",
+            name
+        );
+    }
+}
+
+#[test]
+fn p1_telemetry_and_reveal_error_handling() {
+    let rec = computeruse::telemetry::global_telemetry();
+    rec.record("test", "p1_probe", 7, true, Some("hidden"), None);
+    let summary = ComputerUse::telemetry_summary(10);
+    assert!(summary.total_events >= 1);
+    assert!(summary
+        .recent
+        .iter()
+        .any(|r| r.name == "p1_probe" && r.chars == Some(6) && r.text.is_none()));
+
+    let missing = ComputerUse::reveal_in_explorer("C:\\__definitely_nonexistent_cu_path_12345.txt");
+    assert!(matches!(missing, Err(CuError::NotFound(_))));
 }

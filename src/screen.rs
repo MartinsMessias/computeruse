@@ -4,14 +4,12 @@ use image::{ImageBuffer, Rgba};
 use std::ptr;
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC,
-    GetDIBits, GetMonitorInfoW, ReleaseDC, SelectObject, BITMAPINFO,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
+    EnumDisplayMonitors, GetDC, GetDIBits, GetMonitorInfoW, ReleaseDC, SelectObject, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, HMONITOR, MONITORINFOEXW, SRCCOPY,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN,
-};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 
 pub fn screen_size() -> Result<(u32, u32)> {
     unsafe {
@@ -25,7 +23,12 @@ pub fn list_monitors() -> Result<Vec<Monitor>> {
     unsafe {
         let mut monitors: Vec<Monitor> = Vec::new();
         let ptr = &mut monitors as *mut Vec<Monitor>;
-        unsafe extern "system" fn cb(hmon: HMONITOR, _hdc: HDC, _lprect: *mut RECT, lparam: LPARAM) -> windows::core::BOOL {
+        unsafe extern "system" fn cb(
+            hmon: HMONITOR,
+            _hdc: HDC,
+            _lprect: *mut RECT,
+            lparam: LPARAM,
+        ) -> windows::core::BOOL {
             let monitors = &mut *(lparam.0 as *mut Vec<Monitor>);
             let mut mi = MONITORINFOEXW::default();
             mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
@@ -85,12 +88,15 @@ pub fn screenshot_full(monitor: Option<u32>) -> Result<Screenshot> {
             .or_else(|| monitors.first().cloned())
             .ok_or_else(|| CuError::NotFound("no monitors".into()))?
     };
-    screenshot_region(Rect {
-        x: m.rect.x,
-        y: m.rect.y,
-        width: m.rect.width,
-        height: m.rect.height,
-    }, Some(m.index))
+    screenshot_region(
+        Rect {
+            x: m.rect.x,
+            y: m.rect.y,
+            width: m.rect.width,
+            height: m.rect.height,
+        },
+        Some(m.index),
+    )
 }
 
 pub fn screenshot_region(region: Rect, monitor: Option<u32>) -> Result<Screenshot> {
@@ -240,12 +246,21 @@ pub fn set_cursor_position(p: Point) -> Result<()> {
 /// Aguarda de forma eficiente até que a região especificada da tela apresente alteração visual de pixels,
 /// ou até que o timeout_ms seja atingido. Usa checksum visual FNV-1a direto sobre o buffer GDI (~1.5ms/tick)
 /// sem incorrer em compressão PNG ou alocação Base64.
-pub fn wait_for_screen_change(region: Option<Rect>, timeout_ms: u64, poll_interval_ms: u64) -> Result<bool> {
+pub fn wait_for_screen_change(
+    region: Option<Rect>,
+    timeout_ms: u64,
+    poll_interval_ms: u64,
+) -> Result<bool> {
     let reg = match region {
         Some(r) => r,
         None => {
             let (w, h) = screen_size()?;
-            Rect { x: 0, y: 0, width: w, height: h }
+            Rect {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            }
         }
     };
 
@@ -264,4 +279,6 @@ pub fn wait_for_screen_change(region: Option<Rect>, timeout_ms: u64, poll_interv
 }
 
 #[allow(dead_code)]
-fn _use_ptr() { let _ = ptr::null::<i32>(); }
+fn _use_ptr() {
+    let _ = ptr::null::<i32>();
+}

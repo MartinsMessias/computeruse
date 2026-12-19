@@ -1,9 +1,9 @@
-use std::f64::consts::PI;
 use crate::error::Result;
 use crate::mouse;
 use crate::types::{MouseButton, Point, Rect};
 use crate::uia;
 use crate::window;
+use std::f64::consts::PI;
 
 /// A dynamic drawing canvas mapped to an application window or UI element.
 /// Coordinates are fully normalized (0.0 .. 1.0) relative to the detected surface,
@@ -288,7 +288,11 @@ impl DynamicCanvas {
         for i in 0..=total {
             let angle = rotation + (i as f64 / total as f64) * 2.0 * PI;
             let step = i % 4;
-            let r = if step == 1 || step == 2 { r_outer } else { r_inner };
+            let r = if step == 1 || step == 2 {
+                r_outer
+            } else {
+                r_inner
+            };
             let rx = cx + (r / self.aspect_ratio) * angle.cos();
             let ry = cy + r * angle.sin();
             pts.push((rx, ry));

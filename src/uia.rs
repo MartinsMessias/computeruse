@@ -1,7 +1,7 @@
 use crate::error::{CuError, Result};
 use crate::types::{Rect, UiElementInfo};
-use uiautomation::core::UIAutomation;
 use uiautomation::controls::ControlType;
+use uiautomation::core::UIAutomation;
 
 fn to_info(el: &uiautomation::core::UIElement) -> UiElementInfo {
     let name = el.get_name().unwrap_or_default();
@@ -9,12 +9,16 @@ fn to_info(el: &uiautomation::core::UIElement) -> UiElementInfo {
     let control_type = format!("{:?}", el.get_control_type().unwrap_or(ControlType::Custom));
     let class_name = el.get_classname().unwrap_or_default();
     let r = el.get_bounding_rectangle().unwrap_or_default();
-    let hwnd = el.get_native_window_handle().ok().map(|h| {
-        // parse "Handle(0x...)" debug format
-        let s = format!("{:?}", h);
-        let hex = s.trim_start_matches("Handle(0x").trim_end_matches(')');
-        isize::from_str_radix(hex, 16).unwrap_or(0)
-    }).unwrap_or(0);
+    let hwnd = el
+        .get_native_window_handle()
+        .ok()
+        .map(|h| {
+            // parse "Handle(0x...)" debug format
+            let s = format!("{:?}", h);
+            let hex = s.trim_start_matches("Handle(0x").trim_end_matches(')');
+            isize::from_str_radix(hex, 16).unwrap_or(0)
+        })
+        .unwrap_or(0);
     let is_enabled = el.is_enabled().unwrap_or(true);
     let is_offscreen = el.is_offscreen().unwrap_or(false);
     UiElementInfo {
@@ -95,7 +99,8 @@ fn foreground_or_root(automation: &UIAutomation) -> Result<uiautomation::core::U
     for _ in 0..5 {
         if let Ok(fg) = crate::window::foreground_window() {
             if fg.hwnd != 0 {
-                let handle: uiautomation::types::Handle = unsafe { std::mem::transmute(fg.hwnd as *mut std::ffi::c_void) };
+                let handle: uiautomation::types::Handle =
+                    unsafe { std::mem::transmute(fg.hwnd as *mut std::ffi::c_void) };
                 if let Ok(el) = automation.element_from_handle(handle) {
                     return Ok(el);
                 }
@@ -106,7 +111,9 @@ fn foreground_or_root(automation: &UIAutomation) -> Result<uiautomation::core::U
         }
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
-    automation.get_root_element().map_err(|e| CuError::Windows(e.to_string()))
+    automation
+        .get_root_element()
+        .map_err(|e| CuError::Windows(e.to_string()))
 }
 
 pub fn find_by_name(name: &str) -> Result<Vec<UiElementInfo>> {
@@ -197,7 +204,9 @@ pub fn find_by_automation_id(id: &str) -> Result<Vec<UiElementInfo>> {
             return Ok(els.iter().map(to_info).collect());
         }
     }
-    let root = automation.get_root_element().map_err(|e| CuError::Windows(e.to_string()))?;
+    let root = automation
+        .get_root_element()
+        .map_err(|e| CuError::Windows(e.to_string()))?;
     let els = root
         .find_all(uiautomation::types::TreeScope::Children, &cond)
         .or_else(|_| fg_root.find_all(uiautomation::types::TreeScope::Descendants, &cond))
@@ -215,7 +224,9 @@ pub fn click_by_name(name: &str) -> Result<UiElementInfo> {
         )
         .map_err(|e| CuError::Windows(e.to_string()))?;
     let fg_root = foreground_or_root(&automation)?;
-    let el = if let Ok(found) = fg_root.find_first(uiautomation::types::TreeScope::Descendants, &cond) {
+    let el = if let Ok(found) =
+        fg_root.find_first(uiautomation::types::TreeScope::Descendants, &cond)
+    {
         found
     } else {
         // Try fuzzy / substring match in foreground window
@@ -226,12 +237,16 @@ pub fn click_by_name(name: &str) -> Result<UiElementInfo> {
             if let Some(first) = matches.into_iter().next() {
                 first
             } else {
-                let root = automation.get_root_element().map_err(|e| CuError::Windows(e.to_string()))?;
+                let root = automation
+                    .get_root_element()
+                    .map_err(|e| CuError::Windows(e.to_string()))?;
                 root.find_first(uiautomation::types::TreeScope::Descendants, &cond)
                     .map_err(|e| CuError::Windows(e.to_string()))?
             }
         } else {
-            let root = automation.get_root_element().map_err(|e| CuError::Windows(e.to_string()))?;
+            let root = automation
+                .get_root_element()
+                .map_err(|e| CuError::Windows(e.to_string()))?;
             root.find_first(uiautomation::types::TreeScope::Descendants, &cond)
                 .map_err(|e| CuError::Windows(e.to_string()))?
         }
@@ -265,10 +280,15 @@ pub fn read_window_text(hwnd: isize) -> Result<Vec<String>> {
     let root = if hwnd == 0 {
         foreground_or_root(&automation)?
     } else {
-        let handle: uiautomation::types::Handle = unsafe { std::mem::transmute(hwnd as *mut std::ffi::c_void) };
-        automation.element_from_handle(handle).map_err(|e| CuError::Windows(e.to_string()))?
+        let handle: uiautomation::types::Handle =
+            unsafe { std::mem::transmute(hwnd as *mut std::ffi::c_void) };
+        automation
+            .element_from_handle(handle)
+            .map_err(|e| CuError::Windows(e.to_string()))?
     };
-    let walker = automation.get_control_view_walker().map_err(|e| CuError::Windows(e.to_string()))?;
+    let walker = automation
+        .get_control_view_walker()
+        .map_err(|e| CuError::Windows(e.to_string()))?;
     let mut lines = Vec::new();
     let mut visited = 0usize;
     collect_text_recursive(&root, &walker, &mut lines, 0, &mut visited);
@@ -327,14 +347,19 @@ fn collect_text_recursive(
 pub fn get_children(hwnd: isize) -> Result<Vec<UiElementInfo>> {
     let automation = UIAutomation::new().map_err(|e| CuError::Windows(e.to_string()))?;
     let el = if hwnd == 0 {
-        automation.get_root_element().map_err(|e| CuError::Windows(e.to_string()))?
+        automation
+            .get_root_element()
+            .map_err(|e| CuError::Windows(e.to_string()))?
     } else {
-        let handle: uiautomation::types::Handle = unsafe { std::mem::transmute(hwnd as *mut std::ffi::c_void) };
+        let handle: uiautomation::types::Handle =
+            unsafe { std::mem::transmute(hwnd as *mut std::ffi::c_void) };
         automation
             .element_from_handle(handle)
             .map_err(|e| CuError::Windows(e.to_string()))?
     };
-    let walker = automation.get_control_view_walker().map_err(|e| CuError::Windows(e.to_string()))?;
+    let walker = automation
+        .get_control_view_walker()
+        .map_err(|e| CuError::Windows(e.to_string()))?;
     let mut out = Vec::new();
     if let Ok(mut child) = walker.get_first_child(&el) {
         loop {

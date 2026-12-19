@@ -17,8 +17,16 @@ fn main() -> computeruse::Result<()> {
     );
 
     // 2. Specific region screenshot (e.g. 300x200 at x=100, y=100)
-    let region = Rect { x: 100, y: 100, width: 300, height: 200 };
-    println!("\nCapturing region ({}, {}) {}x{}...", region.x, region.y, region.width, region.height);
+    let region = Rect {
+        x: 100,
+        y: 100,
+        width: 300,
+        height: 200,
+    };
+    println!(
+        "\nCapturing region ({}, {}) {}x{}...",
+        region.x, region.y, region.width, region.height
+    );
     let crop = ComputerUse::screenshot_region(region, None)?;
     println!("  Crop capture: {}x{} px", crop.width, crop.height);
 

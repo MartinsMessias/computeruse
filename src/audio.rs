@@ -38,14 +38,16 @@ pub fn beep(freq_hz: u32, duration_ms: u32) -> Result<()> {
 fn get_endpoint_volume() -> Result<IAudioEndpointVolume> {
     unsafe {
         let enumerator: IMMDeviceEnumerator =
-            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
-                .map_err(|e| CuError::Windows(format!("CoCreateInstance MMDeviceEnumerator failed: {}", e)))?;
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| {
+                CuError::Windows(format!("CoCreateInstance MMDeviceEnumerator failed: {}", e))
+            })?;
         let default_device = enumerator
             .GetDefaultAudioEndpoint(eRender, eMultimedia)
             .map_err(|e| CuError::Windows(format!("GetDefaultAudioEndpoint failed: {}", e)))?;
-        let endpoint_volume: IAudioEndpointVolume = default_device
-            .Activate(CLSCTX_ALL, None)
-            .map_err(|e| CuError::Windows(format!("Activate IAudioEndpointVolume failed: {}", e)))?;
+        let endpoint_volume: IAudioEndpointVolume =
+            default_device.Activate(CLSCTX_ALL, None).map_err(|e| {
+                CuError::Windows(format!("Activate IAudioEndpointVolume failed: {}", e))
+            })?;
         Ok(endpoint_volume)
     }
 }
@@ -55,7 +57,8 @@ pub fn get_volume() -> Result<u32> {
     let _com = ComGuard::new();
     let ep = get_endpoint_volume()?;
     unsafe {
-        let level = ep.GetMasterVolumeLevelScalar()
+        let level = ep
+            .GetMasterVolumeLevelScalar()
             .map_err(|e| CuError::Windows(format!("GetMasterVolumeLevelScalar failed: {}", e)))?;
         Ok((level * 100.0).round() as u32)
     }
@@ -78,7 +81,8 @@ pub fn get_mute() -> Result<bool> {
     let _com = ComGuard::new();
     let ep = get_endpoint_volume()?;
     unsafe {
-        let mute = ep.GetMute()
+        let mute = ep
+            .GetMute()
             .map_err(|e| CuError::Windows(format!("GetMute failed: {}", e)))?;
         Ok(mute.as_bool())
     }

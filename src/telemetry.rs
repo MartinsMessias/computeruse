@@ -68,7 +68,12 @@ pub fn global_telemetry() -> &'static TelemetryRecorder {
         if let Ok(path) = std::env::var("CU_TIMINGS_FILE") {
             if !path.trim().is_empty() {
                 let include_text = std::env::var("CU_TIMINGS_TEXT")
-                    .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "on" | "yes"))
+                    .map(|v| {
+                        matches!(
+                            v.trim().to_lowercase().as_str(),
+                            "1" | "true" | "on" | "yes"
+                        )
+                    })
                     .unwrap_or(false);
                 let _ = rec.configure_file(Path::new(&path), include_text);
             }
@@ -257,7 +262,10 @@ mod tests {
         assert_eq!(s.p50_ms, 40);
         assert_eq!(s.max_ms, 100);
         assert_eq!(s.recent[0].chars, Some(12));
-        assert!(s.recent[0].text.is_none(), "Text must be redacted by default");
+        assert!(
+            s.recent[0].text.is_none(),
+            "Text must be redacted by default"
+        );
     }
 
     #[test]

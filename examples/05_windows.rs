@@ -15,7 +15,10 @@ fn main() -> computeruse::Result<()> {
             println!("  HWND:       {}", fg.hwnd);
             println!("  PID:        {}", fg.pid);
             println!("  Class:      {}", fg.class_name);
-            println!("  Bounds:     ({}, {}) {}x{}", fg.rect.x, fg.rect.y, fg.rect.width, fg.rect.height);
+            println!(
+                "  Bounds:     ({}, {}) {}x{}",
+                fg.rect.x, fg.rect.y, fg.rect.width, fg.rect.height
+            );
             println!("  Maximized:  {}", fg.is_maximized);
             println!("  Minimized:  {}", fg.is_minimized);
         }
@@ -26,7 +29,13 @@ fn main() -> computeruse::Result<()> {
     println!("\nListing visible application windows (first 10):");
     let windows = ComputerUse::list_windows(true)?;
     for (i, w) in windows.iter().take(10).enumerate() {
-        println!("  #{}: HWND={} | PID={} | Title='{}'", i + 1, w.hwnd, w.pid, w.title);
+        println!(
+            "  #{}: HWND={} | PID={} | Title='{}'",
+            i + 1,
+            w.hwnd,
+            w.pid,
+            w.title
+        );
     }
 
     // 3. Find window by substring

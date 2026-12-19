@@ -9,14 +9,20 @@ fn main() -> computeruse::Result<()> {
 
     // 1. Inspect UI element under current cursor
     let cursor = ComputerUse::cursor_position()?;
-    println!("Inspecting UI element at cursor position ({}, {})...", cursor.x, cursor.y);
+    println!(
+        "Inspecting UI element at cursor position ({}, {})...",
+        cursor.x, cursor.y
+    );
     match ComputerUse::uia_element_at_point(cursor.x, cursor.y) {
         Ok(el) => {
             println!("  Element Name:    '{}'", el.name);
             println!("  Control Type:    {}", el.control_type);
             println!("  Automation ID:   {}", el.automation_id);
             println!("  Enabled:         {}", el.is_enabled);
-            println!("  Bounds:          ({}, {}) {}x{}", el.rect.x, el.rect.y, el.rect.width, el.rect.height);
+            println!(
+                "  Bounds:          ({}, {}) {}x{}",
+                el.rect.x, el.rect.y, el.rect.width, el.rect.height
+            );
         }
         Err(e) => println!("  UIA element at point failed: {}", e),
     }
@@ -36,9 +42,17 @@ fn main() -> computeruse::Result<()> {
     println!("\nEnumerating top-level desktop UI children...");
     match ComputerUse::uia_children(0) {
         Ok(children) => {
-            println!("  Found {} top-level UI elements (showing first 5):", children.len());
+            println!(
+                "  Found {} top-level UI elements (showing first 5):",
+                children.len()
+            );
             for (i, c) in children.iter().take(5).enumerate() {
-                println!("    #{}: Name='{}' | Type={}", i + 1, c.name, c.control_type);
+                println!(
+                    "    #{}: Name='{}' | Type={}",
+                    i + 1,
+                    c.name,
+                    c.control_type
+                );
             }
         }
         Err(e) => println!("  Could not query UIA children: {}", e),

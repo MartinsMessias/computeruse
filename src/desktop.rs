@@ -203,8 +203,8 @@ pub fn ensure_can_drive_window(hwnd: isize) -> Result<()> {
         let target_il = process_integrity_level(pid)
             .map(integrity_level_name)
             .unwrap_or("High (Elevated)");
-        let proc_label = crate::window::process_name_for_pid(pid)
-            .unwrap_or_else(|| format!("PID {}", pid));
+        let proc_label =
+            crate::window::process_name_for_pid(pid).unwrap_or_else(|| format!("PID {}", pid));
         return Err(CuError::PermissionDenied(format!(
             "Windows UIPI blocks input to elevated target '{}' ({}, PID {}) from {} integrity process. Run computeruse elevated or target a non-elevated window.",
             proc_label, target_il, pid, self_il
@@ -248,7 +248,9 @@ where
         Ok(_) => f(),
         Err(e) => {
             let err_str = e.to_string();
-            if err_str.contains("170") || err_str.contains("0x800700AA") || err_str.contains("in use")
+            if err_str.contains("170")
+                || err_str.contains("0x800700AA")
+                || err_str.contains("in use")
             {
                 let handle = std::thread::spawn(move || -> Result<R> {
                     let _ = attach_thread_to_input_desktop();

@@ -232,8 +232,8 @@ pub fn inspect_focused_edit() -> Result<FocusedEditInfo> {
     }
 
     // UIA fallback for WinUI 3, Chrome/Edge, Electron, WPF, etc.
-    let auto = uiautomation::core::UIAutomation::new()
-        .map_err(|e| CuError::Windows(e.to_string()))?;
+    let auto =
+        uiautomation::core::UIAutomation::new().map_err(|e| CuError::Windows(e.to_string()))?;
     let el = auto
         .get_focused_element()
         .map_err(|e| CuError::NotFound(format!("No focused UIA control: {}", e)))?;

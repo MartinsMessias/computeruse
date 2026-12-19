@@ -1,11 +1,15 @@
+use base64::Engine;
 use clap::{Parser, Subcommand};
 use computeruse::*;
-use base64::Engine;
 use serde_json::json;
 use std::io::{self, Read};
 
 #[derive(Parser)]
-#[command(name = "cu", version, about = "Windows computer-use CLI for LLMs (JSON I/O)")]
+#[command(
+    name = "cu",
+    version,
+    about = "Windows computer-use CLI for LLMs (JSON I/O)"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Commands,
@@ -19,11 +23,16 @@ enum Commands {
     Monitors,
     /// Full screenshot or targeted canvas/region crop (base64 png or save to file)
     Screenshot {
-        #[arg(long)] monitor: Option<u32>,
-        #[arg(long)] region: Option<String>, // x,y,w,h
-        #[arg(long)] canvas: bool,
-        #[arg(long)] hwnd: Option<isize>,
-        #[arg(long)] save: Option<String>,
+        #[arg(long)]
+        monitor: Option<u32>,
+        #[arg(long)]
+        region: Option<String>, // x,y,w,h
+        #[arg(long)]
+        canvas: bool,
+        #[arg(long)]
+        hwnd: Option<isize>,
+        #[arg(long)]
+        save: Option<String>,
     },
     /// Cursor position
     Cursor,
@@ -33,26 +42,55 @@ enum Commands {
     MoveRel { dx: i32, dy: i32 },
     /// Click
     Click {
-        #[arg(default_value = "left")] button: String,
-        #[arg(long)] x: Option<i32>,
-        #[arg(long)] y: Option<i32>,
+        #[arg(default_value = "left")]
+        button: String,
+        #[arg(long)]
+        x: Option<i32>,
+        #[arg(long)]
+        y: Option<i32>,
     },
     /// Double click
     DblClick {
-        #[arg(default_value = "left")] button: String,
-        #[arg(long)] x: Option<i32>,
-        #[arg(long)] y: Option<i32>,
+        #[arg(default_value = "left")]
+        button: String,
+        #[arg(long)]
+        x: Option<i32>,
+        #[arg(long)]
+        y: Option<i32>,
     },
     /// Mouse down
-    MouseDown { #[arg(default_value = "left")] button: String },
+    MouseDown {
+        #[arg(default_value = "left")]
+        button: String,
+    },
     /// Mouse up
-    MouseUp { #[arg(default_value = "left")] button: String },
+    MouseUp {
+        #[arg(default_value = "left")]
+        button: String,
+    },
     /// Drag
-    Drag { x1: i32, y1: i32, x2: i32, y2: i32, #[arg(default_value = "left")] button: String },
+    Drag {
+        x1: i32,
+        y1: i32,
+        x2: i32,
+        y2: i32,
+        #[arg(default_value = "left")]
+        button: String,
+    },
     /// Scroll
-    Scroll { amount: i32, #[arg(long)] horizontal: bool },
+    Scroll {
+        amount: i32,
+        #[arg(long)]
+        horizontal: bool,
+    },
     /// Type text
-    Type { text: Option<String>, #[arg(long)] stdin: bool, #[arg(long, default_value = "25")] delay: u64 },
+    Type {
+        text: Option<String>,
+        #[arg(long)]
+        stdin: bool,
+        #[arg(long, default_value = "25")]
+        delay: u64,
+    },
     /// Press a key
     Key { name: String },
     /// Key down
@@ -62,13 +100,21 @@ enum Commands {
     /// Hotkey combo e.g. "ctrl+c"
     Hotkey { combo: String },
     /// List windows
-    Windows { #[arg(long)] all: bool },
+    Windows {
+        #[arg(long)]
+        all: bool,
+    },
     /// Find window by title substring
     FindWindow { title: String },
     /// Foreground window
     Foreground,
     /// Focus window by title or hwnd
-    Focus { #[arg(long)] title: Option<String>, #[arg(long)] hwnd: Option<isize> },
+    Focus {
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        hwnd: Option<isize>,
+    },
     /// Minimize
     Minimize { hwnd: isize },
     /// Maximize
@@ -78,13 +124,27 @@ enum Commands {
     /// Close window
     Close { hwnd: isize },
     /// Move/resize window
-    MoveWindow { hwnd: isize, x: i32, y: i32, w: u32, h: u32 },
+    MoveWindow {
+        hwnd: isize,
+        x: i32,
+        y: i32,
+        w: u32,
+        h: u32,
+    },
     /// Clipboard get
     ClipboardGet,
     /// Clipboard set
-    ClipboardSet { text: Option<String>, #[arg(long)] stdin: bool },
+    ClipboardSet {
+        text: Option<String>,
+        #[arg(long)]
+        stdin: bool,
+    },
     /// Wait for window to appear
-    WaitForWindow { title: String, #[arg(long, default_value = "5000")] timeout: u64 },
+    WaitForWindow {
+        title: String,
+        #[arg(long, default_value = "5000")]
+        timeout: u64,
+    },
     /// UI Automation: element at point
     UiaAt { x: i32, y: i32 },
     /// UI Automation: focused element
@@ -94,11 +154,23 @@ enum Commands {
     /// UI Automation: click element by name
     UiaClick { name: String },
     /// UI Automation: children of window (hwnd 0 = root)
-    UiaChildren { #[arg(long, default_value = "0")] hwnd: isize },
+    UiaChildren {
+        #[arg(long, default_value = "0")]
+        hwnd: isize,
+    },
     /// UI Automation: extract all visible text strings and values from window (hwnd 0 = foreground)
-    ReadWindowText { #[arg(long, default_value = "0")] hwnd: isize },
+    ReadWindowText {
+        #[arg(long, default_value = "0")]
+        hwnd: isize,
+    },
     /// Scan active window for target RGB color
-    FindColor { r: u8, g: u8, b: u8, #[arg(long, default_value = "10")] tolerance: u8 },
+    FindColor {
+        r: u8,
+        g: u8,
+        b: u8,
+        #[arg(long, default_value = "10")]
+        tolerance: u8,
+    },
     /// List processes
     Processes,
     /// Find process by name
@@ -118,11 +190,23 @@ enum Commands {
     /// Pixel color at point
     Pixel { x: i32, y: i32 },
     /// Launch app/file
-    Launch { target: String, #[arg(long)] params: Option<String> },
+    Launch {
+        target: String,
+        #[arg(long)]
+        params: Option<String>,
+    },
     /// Master audio volume (get or set 0-100)
-    Volume { #[arg(long)] set: Option<u32> },
+    Volume {
+        #[arg(long)]
+        set: Option<u32>,
+    },
     /// Audio mute (get, set, or toggle)
-    Mute { #[arg(long)] set: Option<bool>, #[arg(long)] toggle: bool },
+    Mute {
+        #[arg(long)]
+        set: Option<bool>,
+        #[arg(long)]
+        toggle: bool,
+    },
     /// System health, RAM, CPU, uptime, battery
     Sysinfo,
     /// Disk drives and free space
@@ -134,13 +218,30 @@ enum Commands {
     /// Resolve default application for extension or URI protocol
     ResolveAssoc { target: String },
     /// Play system sound alert (default, error, warning, question, asterisk)
-    SystemSound { #[arg(default_value = "default")] sound: String },
+    SystemSound {
+        #[arg(default_value = "default")]
+        sound: String,
+    },
     /// Window snap to screen edge/corner (left, right, top, bottom, top_left, top_right, bottom_left, bottom_right, center, maximize)
-    SnapWindow { position: String, #[arg(long)] hwnd: Option<isize>, #[arg(long)] title: Option<String> },
+    SnapWindow {
+        position: String,
+        #[arg(long)]
+        hwnd: Option<isize>,
+        #[arg(long)]
+        title: Option<String>,
+    },
     /// Save As zero-roundtrip atomic macro: handles standard Windows file dialog
-    SaveAs { path: String, #[arg(long, default_value = "3000")] timeout: u64 },
+    SaveAs {
+        path: String,
+        #[arg(long, default_value = "3000")]
+        timeout: u64,
+    },
     /// Window topmost pin
-    WindowTopmost { hwnd: isize, #[arg(long)] disable: bool },
+    WindowTopmost {
+        hwnd: isize,
+        #[arg(long)]
+        disable: bool,
+    },
     /// Window opacity (0-255)
     WindowOpacity { hwnd: isize, alpha: u8 },
     /// Native Browser Use: open a URL or search query in a browser
@@ -204,7 +305,11 @@ enum Commands {
         title: Option<String>,
     },
     /// Execute an atomic AgentAction from JSON string or stdin
-    Step { action: Option<String>, #[arg(long)] stdin: bool },
+    Step {
+        action: Option<String>,
+        #[arg(long)]
+        stdin: bool,
+    },
     /// Interactive Agent REPL loop (reads JSON action on stdin, emits JSON observation on stdout)
     Repl,
     /// Environment diagnostics & UIPI/UIA/DPI health check
@@ -248,7 +353,10 @@ fn out(v: serde_json::Value) {
 }
 
 fn err(e: CuError) {
-    eprintln!("{}", serde_json::to_string(&json!({"error": e.to_string()})).unwrap());
+    eprintln!(
+        "{}",
+        serde_json::to_string(&json!({"error": e.to_string()})).unwrap()
+    );
     std::process::exit(1);
 }
 
@@ -260,7 +368,9 @@ fn parse_compact_dsl(input: &str) -> Option<Vec<serde_json::Value>> {
     let mut actions = Vec::new();
     for stmt in trimmed.split([';', '\n']) {
         let s = stmt.trim();
-        if s.is_empty() { continue; }
+        if s.is_empty() {
+            continue;
+        }
         let (cmd, rest) = if s.len() > 1
             && s.chars()
                 .nth(1)
@@ -269,16 +379,28 @@ fn parse_compact_dsl(input: &str) -> Option<Vec<serde_json::Value>> {
         {
             (&s[..1], s[1..].trim())
         } else {
-            let split_pos = s.find(|c: char| c.is_whitespace() || c == ':').unwrap_or(s.len());
-            (&s[..split_pos], s[split_pos..].trim().trim_start_matches(':').trim())
+            let split_pos = s
+                .find(|c: char| c.is_whitespace() || c == ':')
+                .unwrap_or(s.len());
+            (
+                &s[..split_pos],
+                s[split_pos..].trim().trim_start_matches(':').trim(),
+            )
         };
 
         match cmd.to_uppercase().as_str() {
             "D" | "DRAG" => {
                 let parts: Vec<&str> = rest.split([',', ' ']).filter(|p| !p.is_empty()).collect();
                 if parts.len() >= 4 {
-                    if let (Ok(x1), Ok(y1), Ok(x2), Ok(y2)) = (parts[0].parse::<i32>(), parts[1].parse::<i32>(), parts[2].parse::<i32>(), parts[3].parse::<i32>()) {
-                        actions.push(json!({"action": "drag", "x1": x1, "y1": y1, "x2": x2, "y2": y2}));
+                    if let (Ok(x1), Ok(y1), Ok(x2), Ok(y2)) = (
+                        parts[0].parse::<i32>(),
+                        parts[1].parse::<i32>(),
+                        parts[2].parse::<i32>(),
+                        parts[3].parse::<i32>(),
+                    ) {
+                        actions.push(
+                            json!({"action": "drag", "x1": x1, "y1": y1, "x2": x2, "y2": y2}),
+                        );
                     }
                 }
             }
@@ -360,11 +482,19 @@ fn parse_compact_dsl(input: &str) -> Option<Vec<serde_json::Value>> {
             _ => {}
         }
     }
-    if actions.is_empty() { None } else { Some(actions) }
+    if actions.is_empty() {
+        None
+    } else {
+        Some(actions)
+    }
 }
 
 fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
-    let action = cmd.get("action").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let action = cmd
+        .get("action")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_lowercase();
     let g = |key: &str| cmd.get(key);
     let gi = |key: &str| g(key).and_then(|v| v.as_i64()).map(|x| x as i32);
     let gu = |key: &str| g(key).and_then(|v| v.as_u64()).map(|x| x as u32);
@@ -378,13 +508,31 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
             Err(e) => json!({"ok": false, "error": e.to_string()}),
         },
         "screenshot" => {
-            let monitor = cmd.get("monitor").and_then(|v| v.as_u64()).map(|x| x as u32);
-            let region = if let (Some(x), Some(y), Some(w), Some(h)) = (gi("x"), gi("y"), gu("width"), gu("height")) {
-                Some(Rect { x, y, width: w, height: h })
-            } else { None };
-            let res = if let Some(r) = region { ComputerUse::screenshot_region(r, monitor) } else { ComputerUse::screenshot_full(monitor) };
+            let monitor = cmd
+                .get("monitor")
+                .and_then(|v| v.as_u64())
+                .map(|x| x as u32);
+            let region = if let (Some(x), Some(y), Some(w), Some(h)) =
+                (gi("x"), gi("y"), gu("width"), gu("height"))
+            {
+                Some(Rect {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                })
+            } else {
+                None
+            };
+            let res = if let Some(r) = region {
+                ComputerUse::screenshot_region(r, monitor)
+            } else {
+                ComputerUse::screenshot_full(monitor)
+            };
             match res {
-                Ok(s) => json!({"ok": true, "width": s.width, "height": s.height, "png_base64": s.png_base64}),
+                Ok(s) => {
+                    json!({"ok": true, "width": s.width, "height": s.height, "png_base64": s.png_base64})
+                }
                 Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
@@ -395,151 +543,333 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
         "move" => {
             let (x, y) = (gi("x").unwrap_or(0), gi("y").unwrap_or(0));
             match ComputerUse::mouse_move(Point { x, y }) {
-                Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}),
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "move_rel" => {
             let (dx, dy) = (gi("dx").unwrap_or(0), gi("dy").unwrap_or(0));
             match ComputerUse::mouse_move_relative(dx, dy) {
-                Ok(p) => json!({"ok": true, "x": p.x, "y": p.y}), Err(e) => json!({"ok": false, "error": e.to_string()}),
+                Ok(p) => json!({"ok": true, "x": p.x, "y": p.y}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "click" => {
             let btn = btn(cmd.get("button").and_then(|v| v.as_str()).unwrap_or("left"));
-            let p = if let (Some(x), Some(y)) = (gi("x"), gi("y")) { Some(Point { x, y }) } else { None };
+            let p = if let (Some(x), Some(y)) = (gi("x"), gi("y")) {
+                Some(Point { x, y })
+            } else {
+                None
+            };
             match ComputerUse::click(btn, p) {
-                Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}),
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "double_click" => {
             let btn = btn(cmd.get("button").and_then(|v| v.as_str()).unwrap_or("left"));
-            let p = if let (Some(x), Some(y)) = (gi("x"), gi("y")) { Some(Point { x, y }) } else { None };
+            let p = if let (Some(x), Some(y)) = (gi("x"), gi("y")) {
+                Some(Point { x, y })
+            } else {
+                None
+            };
             match ComputerUse::double_click(btn, p) {
-                Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}),
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "mouse_down" => {
             let btn = btn(cmd.get("button").and_then(|v| v.as_str()).unwrap_or("left"));
-            match ComputerUse::mouse_down(btn) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::mouse_down(btn) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "mouse_up" => {
             let btn = btn(cmd.get("button").and_then(|v| v.as_str()).unwrap_or("left"));
-            match ComputerUse::mouse_up(btn) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::mouse_up(btn) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "drag" => {
-            let (x1,y1,x2,y2) = (gi("x1").unwrap_or(0), gi("y1").unwrap_or(0), gi("x2").unwrap_or(0), gi("y2").unwrap_or(0));
+            let (x1, y1, x2, y2) = (
+                gi("x1").unwrap_or(0),
+                gi("y1").unwrap_or(0),
+                gi("x2").unwrap_or(0),
+                gi("y2").unwrap_or(0),
+            );
             let btn = btn(cmd.get("button").and_then(|v| v.as_str()).unwrap_or("left"));
-            match ComputerUse::drag(Point{x:x1,y:y1}, Point{x:x2,y:y2}, btn) {
-                Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}),
+            match ComputerUse::drag(Point { x: x1, y: y1 }, Point { x: x2, y: y2 }, btn) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "scroll" => {
             let amount = cmd.get("amount").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let horizontal = cmd.get("horizontal").and_then(|v| v.as_bool()).unwrap_or(false);
-            match ComputerUse::scroll(amount, horizontal) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let horizontal = cmd
+                .get("horizontal")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match ComputerUse::scroll(amount, horizontal) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "type" => {
-            let text = cmd.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let text = cmd
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let delay = cmd.get("delay").and_then(|v| v.as_u64()).unwrap_or(25);
-            match ComputerUse::type_text_with_delay(&text, delay) { Ok(_) => json!({"ok": true, "chars": text.chars().count()}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::type_text_with_delay(&text, delay) {
+                Ok(_) => json!({"ok": true, "chars": text.chars().count()}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "paste" => {
-            let text = cmd.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::paste_text(&text) { Ok(_) => json!({"ok": true, "chars": text.chars().count()}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let text = cmd
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::paste_text(&text) {
+                Ok(_) => json!({"ok": true, "chars": text.chars().count()}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "key" => {
-            let name = cmd.get("name").or_else(|| cmd.get("key")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::key_press(&name) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .or_else(|| cmd.get("key"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::key_press(&name) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "key_down" => {
-            let name = cmd.get("name").or_else(|| cmd.get("key")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::key_down(&name) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .or_else(|| cmd.get("key"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::key_down(&name) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "key_up" => {
-            let name = cmd.get("name").or_else(|| cmd.get("key")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::key_up(&name) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .or_else(|| cmd.get("key"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::key_up(&name) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "hotkey" => {
-            let combo = cmd.get("combo").or_else(|| cmd.get("hotkey")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::hotkey_str(&combo) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let combo = cmd
+                .get("combo")
+                .or_else(|| cmd.get("hotkey"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::hotkey_str(&combo) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "windows" => {
             let all = cmd.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
-            match ComputerUse::list_windows(!all) { Ok(w) => json!({"ok": true, "windows": w}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::list_windows(!all) {
+                Ok(w) => json!({"ok": true, "windows": w}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "find_window" => {
-            let title = cmd.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::find_window(&title) { Ok(w) => json!({"ok": true, "window": w}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let title = cmd
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::find_window(&title) {
+                Ok(w) => json!({"ok": true, "window": w}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
-        "foreground" => match ComputerUse::foreground_window() { Ok(w) => json!({"ok": true, "window": w}), Err(e) => json!({"ok": false, "error": e.to_string()}) },
+        "foreground" => match ComputerUse::foreground_window() {
+            Ok(w) => json!({"ok": true, "window": w}),
+            Err(e) => json!({"ok": false, "error": e.to_string()}),
+        },
         "focus" => {
             if let Some(title) = cmd.get("title").and_then(|v| v.as_str()) {
-                match ComputerUse::focus_by_title(title) { Ok(w) => json!({"ok": true, "hwnd": w.hwnd}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+                match ComputerUse::focus_by_title(title) {
+                    Ok(w) => json!({"ok": true, "hwnd": w.hwnd}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
             } else if let Some(hwnd) = cmd.get("hwnd").and_then(|v| v.as_i64()) {
-                match ComputerUse::focus_window(hwnd as isize) { Ok(_) => json!({"ok": true, "hwnd": hwnd}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
-            } else { json!({"ok": false, "error": "title or hwnd required"}) }
+                match ComputerUse::focus_window(hwnd as isize) {
+                    Ok(_) => json!({"ok": true, "hwnd": hwnd}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
+            } else {
+                json!({"ok": false, "error": "title or hwnd required"})
+            }
         }
         "minimize" => {
             let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            match ComputerUse::minimize_window(hwnd) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::minimize_window(hwnd) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "maximize" => {
             let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            match ComputerUse::maximize_window(hwnd) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::maximize_window(hwnd) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "restore" => {
             let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            match ComputerUse::restore_window(hwnd) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::restore_window(hwnd) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "close" => {
             let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            match ComputerUse::close_window(hwnd) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::close_window(hwnd) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "move_window" => {
             let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            let x = gi("x").unwrap_or(0); let y = gi("y").unwrap_or(0);
-            let w = gu("width").unwrap_or(800); let h = gu("height").unwrap_or(600);
-            match ComputerUse::move_resize_window(hwnd, Rect { x, y, width: w, height: h }) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let x = gi("x").unwrap_or(0);
+            let y = gi("y").unwrap_or(0);
+            let w = gu("width").unwrap_or(800);
+            let h = gu("height").unwrap_or(600);
+            match ComputerUse::move_resize_window(
+                hwnd,
+                Rect {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                },
+            ) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
-        "clipboard_get" => match ComputerUse::clipboard_get() { Ok(t) => json!({"ok": true, "text": t}), Err(e) => json!({"ok": false, "error": e.to_string()}) },
+        "clipboard_get" => match ComputerUse::clipboard_get() {
+            Ok(t) => json!({"ok": true, "text": t}),
+            Err(e) => json!({"ok": false, "error": e.to_string()}),
+        },
         "clipboard_set" => {
-            let text = cmd.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::clipboard_set(&text) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let text = cmd
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::clipboard_set(&text) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "wait_for_window" => {
-            let title = cmd.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let title = cmd
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let timeout = cmd.get("timeout").and_then(|v| v.as_u64()).unwrap_or(5000);
-            match ComputerUse::wait_for_window(&title, timeout) { Ok(w) => json!({"ok": true, "window": w}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::wait_for_window(&title, timeout) {
+                Ok(w) => json!({"ok": true, "window": w}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "uia_at" => {
             let (x, y) = (gi("x").unwrap_or(0), gi("y").unwrap_or(0));
-            match ComputerUse::uia_element_at_point(x, y) { Ok(e) => json!(e), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::uia_element_at_point(x, y) {
+                Ok(e) => json!(e),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
-        "uia_focused" => match ComputerUse::uia_focused_element() { Ok(e) => json!(e), Err(e) => json!({"ok": false, "error": e.to_string()}) },
+        "uia_focused" => match ComputerUse::uia_focused_element() {
+            Ok(e) => json!(e),
+            Err(e) => json!({"ok": false, "error": e.to_string()}),
+        },
         "uia_find" => {
-            let name = cmd.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::uia_find_by_name(&name) { Ok(v) => json!({"elements": v}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::uia_find_by_name(&name) {
+                Ok(v) => json!({"elements": v}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "uia_click" => {
-            let name = cmd.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::uia_click_by_name(&name) { Ok(e) => json!(e), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::uia_click_by_name(&name) {
+                Ok(e) => json!(e),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "uia_children" => {
             let hwnd = cmd.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            match ComputerUse::uia_children(hwnd) { Ok(v) => json!({"children": v}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::uia_children(hwnd) {
+                Ok(v) => json!({"children": v}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
-        "processes" => match ComputerUse::list_processes() { Ok(v) => json!({"processes": v}), Err(e) => json!({"ok": false, "error": e.to_string()}) },
+        "processes" => match ComputerUse::list_processes() {
+            Ok(v) => json!({"processes": v}),
+            Err(e) => json!({"ok": false, "error": e.to_string()}),
+        },
         "find_process" => {
-            let name = cmd.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::find_process(&name) { Ok(v) => json!(v), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::find_process(&name) {
+                Ok(v) => json!(v),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "kill_process" => {
             let pid = cmd.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            match ComputerUse::kill_process(pid) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::kill_process(pid) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "kill_by_name" => {
-            let name = cmd.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match ComputerUse::kill_by_name(&name) { Ok(pid) => json!({"ok": true, "pid": pid}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            let name = cmd
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match ComputerUse::kill_by_name(&name) {
+                Ok(pid) => json!({"ok": true, "pid": pid}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "wait" => {
             let ms = cmd.get("ms").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -549,29 +879,53 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
         "pixel" => {
             let (x, y) = (gi("x").unwrap_or(0), gi("y").unwrap_or(0));
             match ComputerUse::get_pixel(Point { x, y }) {
-                Ok((r,g,b)) => json!({"ok": true, "r": r, "g": g, "b": b, "hex": format!("#{:02x}{:02x}{:02x}", r, g, b)}),
+                Ok((r, g, b)) => {
+                    json!({"ok": true, "r": r, "g": g, "b": b, "hex": format!("#{:02x}{:02x}{:02x}", r, g, b)})
+                }
                 Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "launch" => {
-            let target = cmd.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let target = cmd
+                .get("target")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let params = cmd.get("params").and_then(|v| v.as_str());
-            match ComputerUse::launch(&target, params) { Ok(_) => json!({"ok": true}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+            match ComputerUse::launch(&target, params) {
+                Ok(_) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e.to_string()}),
+            }
         }
         "volume" => {
             if let Some(set) = cmd.get("set").and_then(|v| v.as_u64()) {
-                match ComputerUse::audio_set_volume(set as u32) { Ok(_) => json!({"ok": true, "volume": set}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+                match ComputerUse::audio_set_volume(set as u32) {
+                    Ok(_) => json!({"ok": true, "volume": set}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
             } else {
-                match ComputerUse::audio_get_volume() { Ok(vol) => json!({"ok": true, "volume": vol}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+                match ComputerUse::audio_get_volume() {
+                    Ok(vol) => json!({"ok": true, "volume": vol}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
             }
         }
         "mute" => {
             if cmd.get("toggle").and_then(|v| v.as_bool()).unwrap_or(false) {
-                match ComputerUse::audio_toggle_mute() { Ok(m) => json!({"ok": true, "muted": m}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+                match ComputerUse::audio_toggle_mute() {
+                    Ok(m) => json!({"ok": true, "muted": m}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
             } else if let Some(m) = cmd.get("set").and_then(|v| v.as_bool()) {
-                match ComputerUse::audio_set_mute(m) { Ok(_) => json!({"ok": true, "muted": m}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+                match ComputerUse::audio_set_mute(m) {
+                    Ok(_) => json!({"ok": true, "muted": m}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
             } else {
-                match ComputerUse::audio_get_mute() { Ok(m) => json!({"ok": true, "muted": m}), Err(e) => json!({"ok": false, "error": e.to_string()}) }
+                match ComputerUse::audio_get_mute() {
+                    Ok(m) => json!({"ok": true, "muted": m}),
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                }
             }
         }
         "sysinfo" | "system_info" => match ComputerUse::system_info() {
@@ -612,7 +966,10 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
         "browser_open" => {
             let url = cmd.get("url").and_then(|v| v.as_str()).unwrap_or("");
             let browser = cmd.get("browser").and_then(|v| v.as_str());
-            let new_window = cmd.get("new_window").and_then(|v| v.as_bool()).unwrap_or(false);
+            let new_window = cmd
+                .get("new_window")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             match ComputerUse::browser_open(url, browser, new_window) {
                 Ok(st) => json!({"ok": true, "browser_state": st}),
                 Err(e) => json!({"ok": false, "error": e.to_string()}),
@@ -620,7 +977,10 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
         }
         "browser_navigate" | "navigate" => {
             let url = cmd.get("url").and_then(|v| v.as_str()).unwrap_or("");
-            let new_tab = cmd.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
+            let new_tab = cmd
+                .get("new_tab")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let wait_ms = cmd.get("wait_ms").and_then(|v| v.as_u64()).unwrap_or(2000);
             match ComputerUse::browser_navigate(url, new_tab, wait_ms) {
                 Ok(st) => json!({"ok": true, "browser_state": st}),
@@ -630,14 +990,21 @@ fn run_action(cmd: &serde_json::Value) -> serde_json::Value {
         "browser_search" => {
             let query = cmd.get("query").and_then(|v| v.as_str()).unwrap_or("");
             let engine = cmd.get("engine").and_then(|v| v.as_str());
-            let new_tab = cmd.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
+            let new_tab = cmd
+                .get("new_tab")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             match ComputerUse::browser_search(query, engine, new_tab) {
                 Ok(st) => json!({"ok": true, "browser_state": st}),
                 Err(e) => json!({"ok": false, "error": e.to_string()}),
             }
         }
         "browser_action" => {
-            let act = cmd.get("browser_action").or_else(|| cmd.get("cmd")).and_then(|v| v.as_str()).unwrap_or("new_tab");
+            let act = cmd
+                .get("browser_action")
+                .or_else(|| cmd.get("cmd"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("new_tab");
             let tab = cmd.get("tab").and_then(|v| v.as_u64()).map(|v| v as u32);
             match ComputerUse::browser_action(act, tab) {
                 Ok(st) => json!({"ok": true, "browser_state": st}),
@@ -675,9 +1042,17 @@ fn main() {
             Ok(m) => out(json!({"monitors": m})),
             Err(e) => err(e),
         },
-        Commands::Screenshot { monitor, region, canvas, hwnd, save } => {
+        Commands::Screenshot {
+            monitor,
+            region,
+            canvas,
+            hwnd,
+            save,
+        } => {
             let res = if canvas {
-                let target_hwnd = hwnd.or_else(|| ComputerUse::foreground_window().ok().map(|w| w.hwnd)).unwrap_or(0);
+                let target_hwnd = hwnd
+                    .or_else(|| ComputerUse::foreground_window().ok().map(|w| w.hwnd))
+                    .unwrap_or(0);
                 match computeruse::DynamicCanvas::find_in_window(target_hwnd) {
                     Ok(c) => {
                         let rect = Rect {
@@ -692,7 +1067,10 @@ fn main() {
                 }
             } else if let Some(r) = region {
                 let parts: Vec<&str> = r.split(',').collect();
-                if parts.len() != 4 { err(CuError::InvalidArg("region x,y,w,h".into())); return; }
+                if parts.len() != 4 {
+                    err(CuError::InvalidArg("region x,y,w,h".into()));
+                    return;
+                }
                 let rect = Rect {
                     x: parts[0].parse().unwrap_or(0),
                     y: parts[1].parse().unwrap_or(0),
@@ -708,13 +1086,22 @@ fn main() {
                     if let Some(path) = save {
                         match base64::engine::general_purpose::STANDARD.decode(&s.png_base64) {
                             Ok(bytes) => match std::fs::write(&path, bytes) {
-                                Ok(_) => out(json!({"ok": true, "saved_path": path, "width": s.width, "height": s.height, "region": s.region})),
-                                Err(e) => err(CuError::Windows(format!("Failed to write {}: {}", path, e))),
+                                Ok(_) => out(
+                                    json!({"ok": true, "saved_path": path, "width": s.width, "height": s.height, "region": s.region}),
+                                ),
+                                Err(e) => err(CuError::Windows(format!(
+                                    "Failed to write {}: {}",
+                                    path, e
+                                ))),
                             },
-                            Err(e) => err(CuError::Windows(format!("Failed to decode base64: {}", e))),
+                            Err(e) => {
+                                err(CuError::Windows(format!("Failed to decode base64: {}", e)))
+                            }
                         }
                     } else {
-                        out(json!({"width": s.width, "height": s.height, "monitor": s.monitor, "region": s.region, "png_base64": s.png_base64}))
+                        out(
+                            json!({"width": s.width, "height": s.height, "monitor": s.monitor, "region": s.region, "png_base64": s.png_base64}),
+                        )
                     }
                 }
                 Err(e) => err(e),
@@ -734,7 +1121,10 @@ fn main() {
         },
         Commands::Click { button, x, y } => {
             let b = btn(&button);
-            let p = match (x, y) { (Some(x), Some(y)) => Some(Point { x, y }), _ => None };
+            let p = match (x, y) {
+                (Some(x), Some(y)) => Some(Point { x, y }),
+                _ => None,
+            };
             match ComputerUse::click(b, p) {
                 Ok(_) => out(json!({"ok": true})),
                 Err(e) => err(e),
@@ -742,7 +1132,10 @@ fn main() {
         }
         Commands::DblClick { button, x, y } => {
             let b = btn(&button);
-            let p = match (x, y) { (Some(x), Some(y)) => Some(Point { x, y }), _ => None };
+            let p = match (x, y) {
+                (Some(x), Some(y)) => Some(Point { x, y }),
+                _ => None,
+            };
             match ComputerUse::double_click(b, p) {
                 Ok(_) => out(json!({"ok": true})),
                 Err(e) => err(e),
@@ -756,7 +1149,13 @@ fn main() {
             Ok(_) => out(json!({"ok": true})),
             Err(e) => err(e),
         },
-        Commands::Drag { x1, y1, x2, y2, button } => {
+        Commands::Drag {
+            x1,
+            y1,
+            x2,
+            y2,
+            button,
+        } => {
             match ComputerUse::drag(Point { x: x1, y: y1 }, Point { x: x2, y: y2 }, btn(&button)) {
                 Ok(_) => out(json!({"ok": true})),
                 Err(e) => err(e),
@@ -837,7 +1236,15 @@ fn main() {
             Err(e) => err(e),
         },
         Commands::MoveWindow { hwnd, x, y, w, h } => {
-            match ComputerUse::move_resize_window(hwnd, Rect { x, y, width: w, height: h }) {
+            match ComputerUse::move_resize_window(
+                hwnd,
+                Rect {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                },
+            ) {
                 Ok(_) => out(json!({"ok": true})),
                 Err(e) => err(e),
             }
@@ -860,53 +1267,76 @@ fn main() {
             }
         }
         Commands::Pixel { x, y } => match ComputerUse::get_pixel(Point { x, y }) {
-            Ok((r, g, b)) => out(json!({"r": r, "g": g, "b": b, "hex": format!("#{:02x}{:02x}{:02x}", r, g, b)})),
+            Ok((r, g, b)) => {
+                out(json!({"r": r, "g": g, "b": b, "hex": format!("#{:02x}{:02x}{:02x}", r, g, b)}))
+            }
             Err(e) => err(e),
         },
-        Commands::Launch { target, params } => match ComputerUse::launch(&target, params.as_deref()) {
-            Ok(_) => out(json!({"ok": true})),
-            Err(e) => err(e),
-        },
-        Commands::WaitForWindow { title, timeout } => match ComputerUse::wait_for_window(&title, timeout) {
-            Ok(w) => out(json!(w)),
-            Err(e) => err(e),
-        },
+        Commands::Launch { target, params } => {
+            match ComputerUse::launch(&target, params.as_deref()) {
+                Ok(_) => out(json!({"ok": true})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::WaitForWindow { title, timeout } => {
+            match ComputerUse::wait_for_window(&title, timeout) {
+                Ok(w) => out(json!(w)),
+                Err(e) => err(e),
+            }
+        }
         Commands::UiaAt { x, y } => match ComputerUse::uia_element_at_point(x, y) {
-            Ok(e) => out(json!(e)), Err(e) => err(e),
+            Ok(e) => out(json!(e)),
+            Err(e) => err(e),
         },
         Commands::UiaFocused => match ComputerUse::uia_focused_element() {
-            Ok(e) => out(json!(e)), Err(e) => err(e),
+            Ok(e) => out(json!(e)),
+            Err(e) => err(e),
         },
         Commands::UiaFind { name } => match ComputerUse::uia_find_by_name(&name) {
-            Ok(v) => out(json!({"elements": v})), Err(e) => err(e),
+            Ok(v) => out(json!({"elements": v})),
+            Err(e) => err(e),
         },
         Commands::UiaClick { name } => match ComputerUse::uia_click_by_name(&name) {
-            Ok(e) => out(json!(e)), Err(e) => err(e),
+            Ok(e) => out(json!(e)),
+            Err(e) => err(e),
         },
         Commands::UiaChildren { hwnd } => match ComputerUse::uia_children(hwnd) {
-            Ok(v) => out(json!({"children": v})), Err(e) => err(e),
+            Ok(v) => out(json!({"children": v})),
+            Err(e) => err(e),
         },
         Commands::ReadWindowText { hwnd } => match ComputerUse::uia_read_window_text(hwnd) {
-            Ok(lines) => out(json!({"count": lines.len(), "lines": lines})), Err(e) => err(e),
+            Ok(lines) => out(json!({"count": lines.len(), "lines": lines})),
+            Err(e) => err(e),
         },
         Commands::FindColor { r, g, b, tolerance } => {
-            let reg = ComputerUse::foreground_window().map(|w| w.rect).unwrap_or(Rect { x: 0, y: 0, width: 800, height: 600 });
+            let reg = ComputerUse::foreground_window()
+                .map(|w| w.rect)
+                .unwrap_or(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 800,
+                    height: 600,
+                });
             match ComputerUse::find_color_in_region(reg, (r, g, b), tolerance) {
                 Ok(pt) => out(json!({"found": pt.is_some(), "point": pt})),
                 Err(e) => err(e),
             }
         }
         Commands::Processes => match ComputerUse::list_processes() {
-            Ok(v) => out(json!({"processes": v})), Err(e) => err(e),
+            Ok(v) => out(json!({"processes": v})),
+            Err(e) => err(e),
         },
         Commands::FindProcess { name } => match ComputerUse::find_process(&name) {
-            Ok(v) => out(json!(v)), Err(e) => err(e),
+            Ok(v) => out(json!(v)),
+            Err(e) => err(e),
         },
         Commands::KillProcess { pid } => match ComputerUse::kill_process(pid) {
-            Ok(_) => out(json!({"ok": true})), Err(e) => err(e),
+            Ok(_) => out(json!({"ok": true})),
+            Err(e) => err(e),
         },
         Commands::KillByName { name } => match ComputerUse::kill_by_name(&name) {
-            Ok(pid) => out(json!({"ok": true, "pid": pid})), Err(e) => err(e),
+            Ok(pid) => out(json!({"ok": true, "pid": pid})),
+            Err(e) => err(e),
         },
         Commands::ScreenshotWindow { hwnd } => match ComputerUse::screenshot_window(hwnd) {
             Ok(s) => out(json!({"width": s.width, "height": s.height, "png_base64": s.png_base64})),
@@ -971,7 +1401,8 @@ fn main() {
             Ok(path) => out(json!({"ok": true, "folder": name, "path": path})),
             Err(e) => err(e),
         },
-        Commands::ResolveAssoc { target } => match ComputerUse::system_resolve_association(&target) {
+        Commands::ResolveAssoc { target } => match ComputerUse::system_resolve_association(&target)
+        {
             Ok(exe) => out(json!({"ok": true, "target": target, "executable": exe})),
             Err(e) => err(e),
         },
@@ -979,7 +1410,11 @@ fn main() {
             Ok(_) => out(json!({"ok": true, "sound": sound})),
             Err(e) => err(e),
         },
-        Commands::SnapWindow { position, hwnd, title } => {
+        Commands::SnapWindow {
+            position,
+            hwnd,
+            title,
+        } => {
             let target_hwnd = if let Some(h) = hwnd {
                 Ok(h)
             } else if let Some(ref t) = title {
@@ -996,52 +1431,67 @@ fn main() {
             Ok(_) => out(json!({"ok": true, "saved_path": path})),
             Err(e) => err(e),
         },
-        Commands::WindowTopmost { hwnd, disable } => match ComputerUse::set_window_topmost(hwnd, !disable) {
-            Ok(_) => out(json!({"ok": true, "hwnd": hwnd, "topmost": !disable})),
+        Commands::WindowTopmost { hwnd, disable } => {
+            match ComputerUse::set_window_topmost(hwnd, !disable) {
+                Ok(_) => out(json!({"ok": true, "hwnd": hwnd, "topmost": !disable})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::WindowOpacity { hwnd, alpha } => {
+            match ComputerUse::set_window_opacity(hwnd, alpha) {
+                Ok(_) => out(json!({"ok": true, "hwnd": hwnd, "alpha": alpha})),
+                Err(e) => err(e),
+            }
+        }
+        Commands::BrowserOpen {
+            url,
+            browser,
+            new_window,
+        } => match ComputerUse::browser_open(&url, browser.as_deref(), new_window) {
+            Ok(st) => out(json!({"ok": true, "browser_state": st})),
             Err(e) => err(e),
         },
-        Commands::WindowOpacity { hwnd, alpha } => match ComputerUse::set_window_opacity(hwnd, alpha) {
-            Ok(_) => out(json!({"ok": true, "hwnd": hwnd, "alpha": alpha})),
+        Commands::BrowserNavigate {
+            url,
+            new_tab,
+            wait_ms,
+        } => match ComputerUse::browser_navigate(&url, new_tab, wait_ms) {
+            Ok(st) => out(json!({"ok": true, "browser_state": st})),
             Err(e) => err(e),
         },
-        Commands::BrowserOpen { url, browser, new_window } => {
-            match ComputerUse::browser_open(&url, browser.as_deref(), new_window) {
-                Ok(st) => out(json!({"ok": true, "browser_state": st})),
-                Err(e) => err(e),
-            }
-        }
-        Commands::BrowserNavigate { url, new_tab, wait_ms } => {
-            match ComputerUse::browser_navigate(&url, new_tab, wait_ms) {
-                Ok(st) => out(json!({"ok": true, "browser_state": st})),
-                Err(e) => err(e),
-            }
-        }
-        Commands::BrowserSearch { query, engine, new_tab } => {
-            match ComputerUse::browser_search(&query, Some(&engine), new_tab) {
-                Ok(st) => out(json!({"ok": true, "browser_state": st})),
-                Err(e) => err(e),
-            }
-        }
+        Commands::BrowserSearch {
+            query,
+            engine,
+            new_tab,
+        } => match ComputerUse::browser_search(&query, Some(&engine), new_tab) {
+            Ok(st) => out(json!({"ok": true, "browser_state": st})),
+            Err(e) => err(e),
+        },
         Commands::BrowserAction { action, tab } => {
             match ComputerUse::browser_action(&action, tab) {
                 Ok(st) => out(json!({"ok": true, "browser_state": st})),
                 Err(e) => err(e),
             }
         }
-        Commands::BrowserState { hwnd, fallback_clipboard } => {
-            match ComputerUse::browser_get_state(hwnd) {
-                Ok(mut st) => {
-                    if st.active_url.is_none() && fallback_clipboard {
-                        if let Ok(Some(u)) = ComputerUse::browser_get_url(Some(st.hwnd), true) {
-                            st.active_url = Some(u);
-                        }
+        Commands::BrowserState {
+            hwnd,
+            fallback_clipboard,
+        } => match ComputerUse::browser_get_state(hwnd) {
+            Ok(mut st) => {
+                if st.active_url.is_none() && fallback_clipboard {
+                    if let Ok(Some(u)) = ComputerUse::browser_get_url(Some(st.hwnd), true) {
+                        st.active_url = Some(u);
                     }
-                    out(json!({"ok": true, "browser_state": st}));
                 }
-                Err(e) => err(e),
+                out(json!({"ok": true, "browser_state": st}));
             }
-        }
-        Commands::BrowserRead { hwnd, max_items, find } => {
+            Err(e) => err(e),
+        },
+        Commands::BrowserRead {
+            hwnd,
+            max_items,
+            find,
+        } => {
             if let Some(ref f) = find {
                 let _ = ComputerUse::browser_find_in_page(f);
             }
@@ -1064,9 +1514,16 @@ fn main() {
             } else {
                 let parsed: serde_json::Value = match serde_json::from_str(&input) {
                     Ok(v) => v,
-                    Err(e) => { err(CuError::Json(e)); return; }
+                    Err(e) => {
+                        err(CuError::Json(e));
+                        return;
+                    }
                 };
-                if parsed.is_array() { parsed.as_array().cloned().unwrap_or_default() } else { vec![parsed] }
+                if parsed.is_array() {
+                    parsed.as_array().cloned().unwrap_or_default()
+                } else {
+                    vec![parsed]
+                }
             };
             let mut results = Vec::new();
             for c in cmds {
@@ -1074,7 +1531,11 @@ fn main() {
             }
             out(json!({"results": results}));
         }
-        Commands::Observe { compact, hwnd, title } => {
+        Commands::Observe {
+            compact,
+            hwnd,
+            title,
+        } => {
             let mut env = ComputerUse::agent_env();
             match env.observe_target(hwnd, title.as_deref()) {
                 Ok(obs) => {
@@ -1128,17 +1589,30 @@ fn main() {
             }
             for l in stdin.lock().lines().map_while(|r| r.ok()) {
                 let trim = l.trim();
-                if trim.is_empty() { continue; }
-                if trim == "quit" || trim == "exit" { break; }
+                if trim.is_empty() {
+                    continue;
+                }
+                if trim == "quit" || trim == "exit" {
+                    break;
+                }
                 match serde_json::from_str::<serde_json::Value>(trim) {
                     Ok(val) => match AgentAction::from_flexible_json(&val) {
                         Ok(act) => match env.step(act) {
                             Ok(res) => println!("{}", json!({"event": "step", "result": res})),
-                            Err(e) => println!("{}", json!({"event": "step_error", "error": e.to_string()})),
+                            Err(e) => println!(
+                                "{}",
+                                json!({"event": "step_error", "error": e.to_string()})
+                            ),
                         },
-                        Err(e) => println!("{}", json!({"event": "parse_error", "error": e.to_string()})),
+                        Err(e) => println!(
+                            "{}",
+                            json!({"event": "parse_error", "error": e.to_string()})
+                        ),
                     },
-                    Err(e) => println!("{}", json!({"event": "parse_error", "error": e.to_string()})),
+                    Err(e) => println!(
+                        "{}",
+                        json!({"event": "parse_error", "error": e.to_string()})
+                    ),
                 }
             }
         }
@@ -1149,7 +1623,9 @@ fn main() {
         Commands::FocusedEdit { insert } => {
             if let Some(text) = insert {
                 match ComputerUse::insert_focused_text(&text) {
-                    Ok(route) => out(json!({"ok": true, "route": route, "chars": text.chars().count()})),
+                    Ok(route) => {
+                        out(json!({"ok": true, "route": route, "chars": text.chars().count()}))
+                    }
                     Err(e) => err(e),
                 }
             } else {
@@ -1175,13 +1651,19 @@ fn main() {
                 if let Err(e) = computeruse::telemetry::global_telemetry()
                     .configure_file(std::path::Path::new(&path), timings_text)
                 {
-                    eprintln!("[computeruse-mcp] Failed to open timings log '{}': {}", path, e);
+                    eprintln!(
+                        "[computeruse-mcp] Failed to open timings log '{}': {}",
+                        path, e
+                    );
                 }
             }
             if sync {
                 match computeruse::mcp::sync_all_mcp_schemas() {
                     Ok(n) => {
-                        println!("Successfully synced {} MCP schemas to Antigravity directory.", n);
+                        println!(
+                            "Successfully synced {} MCP schemas to Antigravity directory.",
+                            n
+                        );
                     }
                     Err(e) => {
                         eprintln!("Failed to sync MCP schemas: {}", e);

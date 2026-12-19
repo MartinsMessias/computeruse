@@ -1,8 +1,3 @@
-use std::thread;
-use std::time::{Duration, Instant};
-use serde::{Deserialize, Serialize};
-use uiautomation::core::{UIAutomation, UIElement, UITreeWalker};
-use uiautomation::types::{Handle, UIProperty};
 use crate::clipboard;
 use crate::error::{CuError, Result};
 use crate::keyboard;
@@ -10,6 +5,11 @@ use crate::launch;
 use crate::som::clean_ui_text;
 use crate::types::{Rect, WindowInfo};
 use crate::window;
+use serde::{Deserialize, Serialize};
+use std::thread;
+use std::time::{Duration, Instant};
+use uiautomation::core::{UIAutomation, UIElement, UITreeWalker};
+use uiautomation::types::{Handle, UIProperty};
 
 /// Metadata and state of a recognized web browser window.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,7 +85,10 @@ pub fn normalize_url_or_query(input: &str) -> String {
     // Check if it looks like a domain or localhost (e.g. "github.com", "localhost:3000", "127.0.0.1:8080")
     let has_spaces = trimmed.contains(' ');
     if !has_spaces && (trimmed.contains('.') || lower.starts_with("localhost")) {
-        if lower.starts_with("localhost") || lower.starts_with("127.") || lower.starts_with("192.168.") {
+        if lower.starts_with("localhost")
+            || lower.starts_with("127.")
+            || lower.starts_with("192.168.")
+        {
             return format!("http://{}", trimmed);
         }
         return format!("https://{}", trimmed);
@@ -212,7 +215,9 @@ pub fn find_browser_window(preferred_browser: Option<&str>) -> Result<(WindowInf
         }
     }
 
-    Err(CuError::NotFound("No active web browser window found".into()))
+    Err(CuError::NotFound(
+        "No active web browser window found".into(),
+    ))
 }
 
 /// Focuses an existing browser window (or optionally launches the default browser if none is running).
@@ -225,7 +230,11 @@ pub fn ensure_browser_focused(preferred_browser: Option<&str>) -> Result<(Window
 
 /// Opens a URL (or search query) in a specific browser (`chrome`, `msedge`, `brave`, `firefox`) or the system default browser,
 /// and reactively waits for the browser window to appear and gain focus.
-pub fn open_url(url_or_query: &str, browser_exe: Option<&str>, new_window: bool) -> Result<BrowserState> {
+pub fn open_url(
+    url_or_query: &str,
+    browser_exe: Option<&str>,
+    new_window: bool,
+) -> Result<BrowserState> {
     let target_url = normalize_url_or_query(url_or_query);
 
     match browser_exe.map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -407,7 +416,14 @@ pub fn get_browser_state(target_hwnd: Option<isize>) -> Result<BrowserState> {
         if let Ok(root) = automation.element_from_handle(handle) {
             if let Ok(walker) = automation.get_control_view_walker() {
                 let mut visited = 0usize;
-                scan_browser_chrome_uia(&root, &walker, &mut active_url, &mut tabs, 0, &mut visited);
+                scan_browser_chrome_uia(
+                    &root,
+                    &walker,
+                    &mut active_url,
+                    &mut tabs,
+                    0,
+                    &mut visited,
+                );
             }
         }
     }
@@ -429,7 +445,10 @@ pub fn get_browser_state(target_hwnd: Option<isize>) -> Result<BrowserState> {
 
 /// Extracts the active URL directly from the browser's address bar via UIA (non-intrusive),
 /// or falls back to `Ctrl+L -> Ctrl+C -> Escape` (preserving user clipboard) if `fallback_clipboard` is true.
-pub fn get_active_url(target_hwnd: Option<isize>, fallback_clipboard: bool) -> Result<Option<String>> {
+pub fn get_active_url(
+    target_hwnd: Option<isize>,
+    fallback_clipboard: bool,
+) -> Result<Option<String>> {
     let state = get_browser_state(target_hwnd)?;
     if state.active_url.is_some() {
         return Ok(state.active_url);
@@ -446,7 +465,10 @@ pub fn get_active_url(target_hwnd: Option<isize>, fallback_clipboard: bool) -> R
         if let Some(prev) = prev_clip {
             let _ = clipboard::set_text(&prev);
         }
-        if let Some(u) = copied.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        if let Some(u) = copied
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
             return Ok(Some(u));
         }
     }
@@ -456,7 +478,10 @@ pub fn get_active_url(target_hwnd: Option<isize>, fallback_clipboard: bool) -> R
 
 /// Extracts structured page content (title, URL, headings, links, inputs, text blocks, and a compact Markdown digest)
 /// directly from the browser's UIA accessibility tree — zero screenshot tokens required.
-pub fn read_page_content(target_hwnd: Option<isize>, max_items: usize) -> Result<BrowserPageContent> {
+pub fn read_page_content(
+    target_hwnd: Option<isize>,
+    max_items: usize,
+) -> Result<BrowserPageContent> {
     let state = get_browser_state(target_hwnd)?;
     let automation = UIAutomation::new().map_err(|e| CuError::Windows(e.to_string()))?;
     let handle: Handle = unsafe { std::mem::transmute(state.hwnd as *mut std::ffi::c_void) };
@@ -505,12 +530,21 @@ pub fn read_page_content(target_hwnd: Option<isize>, max_items: usize) -> Result
         }
     }
 
-    let title = state.active_tab.clone().unwrap_or_else(|| state.window_title.clone());
+    let title = state
+        .active_tab
+        .clone()
+        .unwrap_or_else(|| state.window_title.clone());
     let mut md = format!("# {}\n", title);
     if let Some(ref u) = resolved_url {
-        md.push_str(&format!("**URL:** `{}` | **Browser:** {} (HWND={})\n\n", u, state.browser_name, state.hwnd));
+        md.push_str(&format!(
+            "**URL:** `{}` | **Browser:** {} (HWND={})\n\n",
+            u, state.browser_name, state.hwnd
+        ));
     } else {
-        md.push_str(&format!("**Browser:** {} (HWND={})\n\n", state.browser_name, state.hwnd));
+        md.push_str(&format!(
+            "**Browser:** {} (HWND={})\n\n",
+            state.browser_name, state.hwnd
+        ));
     }
 
     if !headings.is_empty() {
@@ -525,7 +559,10 @@ pub fn read_page_content(target_hwnd: Option<isize>, max_items: usize) -> Result
         md.push_str("## Inputs & Controls\n");
         for inp in inputs.iter().take(25) {
             if let Some(ref v) = inp.value {
-                md.push_str(&format!("- [{}] `{}` = \"{}\"\n", inp.control_type, inp.label, v));
+                md.push_str(&format!(
+                    "- [{}] `{}` = \"{}\"\n",
+                    inp.control_type, inp.label, v
+                ));
             } else {
                 md.push_str(&format!("- [{}] `{}`\n", inp.control_type, inp.label));
             }
@@ -641,7 +678,9 @@ fn scan_browser_chrome_uia(
         tabs.push(name.clone());
     }
 
-    if active_url.is_none() && (ctrl_type == "Edit" || ctrl_type == "ComboBox" || ctrl_type == "Document") {
+    if active_url.is_none()
+        && (ctrl_type == "Edit" || ctrl_type == "ComboBox" || ctrl_type == "Document")
+    {
         let is_address_bar = name_low.contains("address and search bar")
             || name_low.contains("barra de pesquisa e endereço")
             || name_low.contains("barra de endereços")
@@ -712,7 +751,10 @@ fn collect_web_dom_uia(
     match ctrl_type.as_str() {
         "Hyperlink" => {
             if !name.is_empty() && links.len() < limit && !links.iter().any(|l| l.text == name) {
-                links.push(BrowserLink { text: name, url: val });
+                links.push(BrowserLink {
+                    text: name,
+                    url: val,
+                });
             }
         }
         "Edit" | "ComboBox" | "CheckBox" | "RadioButton" => {
@@ -734,7 +776,11 @@ fn collect_web_dom_uia(
                 headings.push(name);
             }
         }
-        "Text" if name.len() >= 2 && text_blocks.len() < limit && text_blocks.last() != Some(&name) => {
+        "Text"
+            if name.len() >= 2
+                && text_blocks.len() < limit
+                && text_blocks.last() != Some(&name) =>
+        {
             text_blocks.push(name);
         }
         _ => {}

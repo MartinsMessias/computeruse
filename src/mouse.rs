@@ -25,7 +25,10 @@ fn send_mouse(mut input: MOUSEINPUT) -> Result<()> {
         let sent = SendInput(&[inp], std::mem::size_of::<INPUT>() as i32);
         if sent == 0 {
             let last_err = windows::Win32::Foundation::GetLastError();
-            return Err(CuError::Windows(format!("SendInput failed: {:?}", last_err)));
+            return Err(CuError::Windows(format!(
+                "SendInput failed: {:?}",
+                last_err
+            )));
         }
     }
     Ok(())
@@ -398,14 +401,8 @@ pub fn stipple_points(pts: &[Point], dot_radius: i32, btn: MouseButton) -> Resul
     let iter = pts.iter().chain(pts.first());
     for &p in iter {
         let chords = [
-            (
-                Point { x: p.x, y: p.y - r },
-                Point { x: p.x, y: p.y + r },
-            ),
-            (
-                Point { x: p.x - r, y: p.y },
-                Point { x: p.x + r, y: p.y },
-            ),
+            (Point { x: p.x, y: p.y - r }, Point { x: p.x, y: p.y + r }),
+            (Point { x: p.x - r, y: p.y }, Point { x: p.x + r, y: p.y }),
             (
                 Point {
                     x: p.x + r_d,

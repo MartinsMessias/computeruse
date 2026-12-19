@@ -27,15 +27,24 @@ fn main() -> computeruse::Result<()> {
     // 3. Mute status
     match ComputerUse::audio_get_mute() {
         Ok(muted) => {
-            println!("\nCurrent mute status:   {}", if muted { "Muted" } else { "Unmuted" });
+            println!(
+                "\nCurrent mute status:   {}",
+                if muted { "Muted" } else { "Unmuted" }
+            );
 
             // Toggle mute
             let toggled = ComputerUse::audio_toggle_mute()?;
-            println!("Toggled mute status:   {}", if toggled { "Muted" } else { "Unmuted" });
+            println!(
+                "Toggled mute status:   {}",
+                if toggled { "Muted" } else { "Unmuted" }
+            );
 
             // Restore original mute state
             ComputerUse::audio_set_mute(muted)?;
-            println!("Restored mute status:  {}", if muted { "Muted" } else { "Unmuted" });
+            println!(
+                "Restored mute status:  {}",
+                if muted { "Muted" } else { "Unmuted" }
+            );
         }
         Err(e) => println!("Audio mute query not available: {}", e),
     }

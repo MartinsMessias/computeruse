@@ -20,7 +20,10 @@ fn main() -> computeruse::Result<()> {
     println!("\nSearching for Windows Explorer ('explorer')...");
     match ComputerUse::find_process("explorer") {
         Ok(proc_info) => {
-            println!("  Found Explorer: PID={} | Executable={}", proc_info.pid, proc_info.exe_name);
+            println!(
+                "  Found Explorer: PID={} | Executable={}",
+                proc_info.pid, proc_info.exe_name
+            );
         }
         Err(e) => println!("  Explorer not found: {}", e),
     }

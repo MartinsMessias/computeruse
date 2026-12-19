@@ -12,10 +12,22 @@ fn main() -> computeruse::Result<()> {
     println!("System Architecture & Hardware:");
     println!("  OS:             {}", sys.os_name);
     println!("  CPU Cores:      {}", sys.cpu_cores);
-    println!("  Total RAM:      {} MB ({:.2} GB)", sys.total_memory_mb, sys.total_memory_mb as f64 / 1024.0);
-    println!("  Available RAM:  {} MB ({:.2} GB)", sys.available_memory_mb, sys.available_memory_mb as f64 / 1024.0);
+    println!(
+        "  Total RAM:      {} MB ({:.2} GB)",
+        sys.total_memory_mb,
+        sys.total_memory_mb as f64 / 1024.0
+    );
+    println!(
+        "  Available RAM:  {} MB ({:.2} GB)",
+        sys.available_memory_mb,
+        sys.available_memory_mb as f64 / 1024.0
+    );
     println!("  Memory Load:    {}%", sys.memory_load_percent);
-    println!("  System Uptime:  {} seconds ({:.1} hours)", sys.uptime_seconds, sys.uptime_seconds as f64 / 3600.0);
+    println!(
+        "  System Uptime:  {} seconds ({:.1} hours)",
+        sys.uptime_seconds,
+        sys.uptime_seconds as f64 / 3600.0
+    );
     println!("  Battery:        {:?}", sys.battery_percent);
     println!("  AC / Charging:  {:?}", sys.is_charging);
 
@@ -34,7 +46,15 @@ fn main() -> computeruse::Result<()> {
 
     // 3. Standard Windows special folders
     println!("\nWindows Special Folders:");
-    let folder_keys = ["desktop", "downloads", "documents", "temp", "appdata", "localappdata", "windows"];
+    let folder_keys = [
+        "desktop",
+        "downloads",
+        "documents",
+        "temp",
+        "appdata",
+        "localappdata",
+        "windows",
+    ];
     for key in folder_keys {
         match ComputerUse::system_special_folder(key) {
             Ok(path) => println!("  {:-13} -> {}", key, path),

@@ -3,11 +3,11 @@ use crate::types::{Rect, WindowInfo};
 use std::mem;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, GetWindowTextLengthW,
-    GetWindowTextW, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetForegroundWindow, ShowWindow,
-    SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SetWindowPos, HWND_TOPMOST, HWND_NOTOPMOST,
-    SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, LWA_ALPHA, GetWindowLongPtrW, SetWindowLongPtrW,
-    GWL_EXSTYLE, WS_EX_LAYERED,
+    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, IsZoomed, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_NOMOVE,
+    SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WS_EX_LAYERED,
 };
 
 unsafe fn build_window_info(hwnd: HWND) -> WindowInfo {
@@ -73,7 +73,10 @@ pub fn find_window(title_contains: &str) -> Result<WindowInfo> {
         return Ok(w.clone());
     }
     // 2. Fallback to any visible window matching title
-    if let Some(w) = wins.iter().find(|w| w.is_visible && w.title.to_lowercase().contains(&lower)) {
+    if let Some(w) = wins
+        .iter()
+        .find(|w| w.is_visible && w.title.to_lowercase().contains(&lower))
+    {
         return Ok(w.clone());
     }
     // 3. Last resort: hidden/background windows matching title
@@ -126,7 +129,10 @@ pub fn focus_window(hwnd: isize) -> Result<()> {
         let clen = GetClassNameW(frame_h, &mut cls_buf).max(0) as usize;
         let cls_name = String::from_utf16_lossy(&cls_buf[..clen]);
         if cls_name == "ApplicationFrameWindow" {
-            unsafe extern "system" fn enum_child(child: HWND, lparam: LPARAM) -> windows::core::BOOL {
+            unsafe extern "system" fn enum_child(
+                child: HWND,
+                lparam: LPARAM,
+            ) -> windows::core::BOOL {
                 if IsWindowVisible(child).as_bool() {
                     let out = &mut *(lparam.0 as *mut HWND);
                     *out = child;
@@ -149,7 +155,11 @@ pub fn focus_window(hwnd: isize) -> Result<()> {
 
         #[link(name = "user32")]
         extern "system" {
-            fn AttachThreadInput(idAttach: u32, idAttachTo: u32, fAttach: windows::core::BOOL) -> windows::core::BOOL;
+            fn AttachThreadInput(
+                idAttach: u32,
+                idAttachTo: u32,
+                fAttach: windows::core::BOOL,
+            ) -> windows::core::BOOL;
         }
         let _ = AllowSetForegroundWindow(0xFFFFFFFF); // ASFW_ANY
 
@@ -159,8 +169,24 @@ pub fn focus_window(hwnd: isize) -> Result<()> {
             let _ = AttachThreadInput(current_tid, target_tid, windows::core::BOOL(1));
         }
 
-        let _ = SetWindowPos(frame_h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-        let _ = SetWindowPos(frame_h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        let _ = SetWindowPos(
+            frame_h,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE,
+        );
+        let _ = SetWindowPos(
+            frame_h,
+            Some(HWND_NOTOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE,
+        );
 
         let ok = SetForegroundWindow(frame_h);
         if !ok.as_bool() || GetForegroundWindow() != frame_h {
@@ -219,8 +245,8 @@ pub fn restore_window(hwnd: isize) -> Result<()> {
 }
 
 pub fn close_window(hwnd: isize) -> Result<()> {
-    use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
     use windows::Win32::Foundation::WPARAM;
+    use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
     unsafe {
         let h = HWND(hwnd as *mut _);
         let _ = PostMessageW(Some(h), 0x0010, WPARAM(0), LPARAM(0));
@@ -232,7 +258,14 @@ pub fn move_resize_window(hwnd: isize, rect: Rect) -> Result<()> {
     use windows::Win32::UI::WindowsAndMessaging::MoveWindow;
     unsafe {
         let h = HWND(hwnd as *mut _);
-        let _ = MoveWindow(h, rect.x, rect.y, rect.width as i32, rect.height as i32, true);
+        let _ = MoveWindow(
+            h,
+            rect.x,
+            rect.y,
+            rect.width as i32,
+            rect.height as i32,
+            true,
+        );
     }
     Ok(())
 }
@@ -266,14 +299,54 @@ pub fn snap_window(hwnd: isize, position: &str) -> Result<Rect> {
     restore_window(hwnd)?;
     let pos = position.trim().to_lowercase().replace('-', "_");
     let target = match pos.as_str() {
-        "left" => Rect { x: mx, y: my, width: hw, height: mh },
-        "right" => Rect { x: mx + hw as i32, y: my, width: mw - hw, height: mh },
-        "top" => Rect { x: mx, y: my, width: mw, height: hh },
-        "bottom" => Rect { x: mx, y: my + hh as i32, width: mw, height: mh - hh },
-        "top_left" | "topleft" => Rect { x: mx, y: my, width: hw, height: hh },
-        "top_right" | "topright" => Rect { x: mx + hw as i32, y: my, width: mw - hw, height: hh },
-        "bottom_left" | "bottomleft" => Rect { x: mx, y: my + hh as i32, width: hw, height: mh - hh },
-        "bottom_right" | "bottomright" => Rect { x: mx + hw as i32, y: my + hh as i32, width: mw - hw, height: mh - hh },
+        "left" => Rect {
+            x: mx,
+            y: my,
+            width: hw,
+            height: mh,
+        },
+        "right" => Rect {
+            x: mx + hw as i32,
+            y: my,
+            width: mw - hw,
+            height: mh,
+        },
+        "top" => Rect {
+            x: mx,
+            y: my,
+            width: mw,
+            height: hh,
+        },
+        "bottom" => Rect {
+            x: mx,
+            y: my + hh as i32,
+            width: mw,
+            height: mh - hh,
+        },
+        "top_left" | "topleft" => Rect {
+            x: mx,
+            y: my,
+            width: hw,
+            height: hh,
+        },
+        "top_right" | "topright" => Rect {
+            x: mx + hw as i32,
+            y: my,
+            width: mw - hw,
+            height: hh,
+        },
+        "bottom_left" | "bottomleft" => Rect {
+            x: mx,
+            y: my + hh as i32,
+            width: hw,
+            height: mh - hh,
+        },
+        "bottom_right" | "bottomright" => Rect {
+            x: mx + hw as i32,
+            y: my + hh as i32,
+            width: mw - hw,
+            height: mh - hh,
+        },
         "center" => {
             let cw = (mw * 3) / 4;
             let ch = (mh * 3) / 4;
@@ -288,7 +361,12 @@ pub fn snap_window(hwnd: isize, position: &str) -> Result<Rect> {
             maximize_window(hwnd)?;
             return Ok(mon.rect);
         }
-        other => return Err(CuError::InvalidArg(format!("Unknown snap position '{}'", other))),
+        other => {
+            return Err(CuError::InvalidArg(format!(
+                "Unknown snap position '{}'",
+                other
+            )))
+        }
     };
     move_resize_window(hwnd, target)?;
     Ok(target)
@@ -301,7 +379,10 @@ pub fn wait_for_window(title_contains: &str, timeout_ms: u64) -> Result<WindowIn
             return Ok(w);
         }
         if start.elapsed().as_millis() as u64 >= timeout_ms {
-            return Err(CuError::NotFound(format!("window '{}' not found within {}ms", title_contains, timeout_ms)));
+            return Err(CuError::NotFound(format!(
+                "window '{}' not found within {}ms",
+                title_contains, timeout_ms
+            )));
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
@@ -310,7 +391,11 @@ pub fn wait_for_window(title_contains: &str, timeout_ms: u64) -> Result<WindowIn
 pub fn set_topmost(hwnd: isize, topmost: bool) -> Result<()> {
     unsafe {
         let h = HWND(hwnd as *mut _);
-        let insert_after = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        let insert_after = if topmost {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
         SetWindowPos(h, Some(insert_after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE)
             .map_err(|e| CuError::Windows(format!("SetWindowPos topmost failed: {}", e)))?;
         Ok(())
@@ -341,10 +426,12 @@ pub fn save_file_dialog(path: &str, timeout_ms: u64) -> Result<()> {
     }
 
     // If no dialog is currently visible, press Ctrl+S
-    let dialog_open = list_windows(true)?
-        .into_iter()
-        .any(|w| w.class_name == "#32770" || w.title.to_lowercase().contains("save as") || w.title.to_lowercase().contains("salvar como"));
-    
+    let dialog_open = list_windows(true)?.into_iter().any(|w| {
+        w.class_name == "#32770"
+            || w.title.to_lowercase().contains("save as")
+            || w.title.to_lowercase().contains("salvar como")
+    });
+
     if !dialog_open {
         let _ = crate::keyboard::combo_str("ctrl+s");
     }
@@ -355,7 +442,9 @@ pub fn save_file_dialog(path: &str, timeout_ms: u64) -> Result<()> {
     while start.elapsed().as_millis() as u64 <= timeout_ms {
         if let Ok(windows) = list_windows(true) {
             if let Some(w) = windows.into_iter().find(|w| {
-                w.class_name == "#32770" || w.title.to_lowercase().contains("save as") || w.title.to_lowercase().contains("salvar como")
+                w.class_name == "#32770"
+                    || w.title.to_lowercase().contains("save as")
+                    || w.title.to_lowercase().contains("salvar como")
             }) {
                 dlg_hwnd = w.hwnd;
                 break;
@@ -365,7 +454,10 @@ pub fn save_file_dialog(path: &str, timeout_ms: u64) -> Result<()> {
     }
 
     if dlg_hwnd == 0 {
-        return Err(CuError::NotFound(format!("Save As dialog did not appear within {}ms", timeout_ms)));
+        return Err(CuError::NotFound(format!(
+            "Save As dialog did not appear within {}ms",
+            timeout_ms
+        )));
     }
 
     // Focus dialog and enter target path using non-destructive paste
@@ -385,9 +477,10 @@ pub fn save_file_dialog(path: &str, timeout_ms: u64) -> Result<()> {
     while dismiss_start.elapsed().as_millis() < 2000 {
         if let Ok(windows) = list_windows(true) {
             // Check if a secondary overwrite confirmation dialog (#32770) popped up
-            if let Some(confirm_dlg) = windows.iter().find(|w| {
-                w.class_name == "#32770" && w.hwnd != dlg_hwnd
-            }) {
+            if let Some(confirm_dlg) = windows
+                .iter()
+                .find(|w| w.class_name == "#32770" && w.hwnd != dlg_hwnd)
+            {
                 let _ = focus_window(confirm_dlg.hwnd);
                 let _ = crate::keyboard::key_press("left");
                 std::thread::sleep(std::time::Duration::from_millis(25));
@@ -417,7 +510,10 @@ pub fn get_blocking_modal(target_hwnd: isize) -> Result<Option<WindowInfo>> {
 
     let target_pid = target.map(|w| w.pid).unwrap_or(0);
     for w in wins {
-        if w.class_name == "#32770" && (target_pid == 0 || w.pid == target_pid) && w.hwnd != target_hwnd {
+        if w.class_name == "#32770"
+            && (target_pid == 0 || w.pid == target_pid)
+            && w.hwnd != target_hwnd
+        {
             return Ok(Some(w));
         }
     }
@@ -439,13 +535,9 @@ pub fn process_name_for_pid(pid: u32) -> Option<String> {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 520];
         let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(
-            h,
-            PROCESS_NAME_WIN32,
-            PWSTR(buf.as_mut_ptr()),
-            &mut len,
-        )
-        .is_ok();
+        let ok =
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+                .is_ok();
         let _ = CloseHandle(h);
         if !ok || len == 0 {
             return None;
@@ -507,8 +599,8 @@ pub fn verify_point_hits_window(point: crate::types::Point, expected_hwnd: isize
         }
 
         let occluder = build_window_info(hit_root);
-        let proc_name = process_name_for_pid(occluder.pid)
-            .unwrap_or_else(|| format!("PID {}", occluder.pid));
+        let proc_name =
+            process_name_for_pid(occluder.pid).unwrap_or_else(|| format!("PID {}", occluder.pid));
         Err(CuError::StaleTarget(format!(
             "Point ({}, {}) is occluded by \"{}\" ({}, HWND {}) instead of expected HWND {}",
             point.x, point.y, occluder.title, proc_name, occluder.hwnd, expected_hwnd
@@ -530,4 +622,6 @@ pub fn list_elevated_visible_windows() -> Vec<WindowInfo> {
 }
 
 #[allow(dead_code)]
-fn _use_mem() { let _ = mem::size_of::<i32>(); }
+fn _use_mem() {
+    let _ = mem::size_of::<i32>();
+}

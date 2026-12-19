@@ -265,10 +265,7 @@ const SETTING_KEYWORDS: &[&str] = &[
 fn normalize_app_key(s: &str) -> String {
     let trimmed = s.trim().to_lowercase();
     let without_exe = trimmed.strip_suffix(".exe").unwrap_or(&trimmed);
-    without_exe
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect()
+    without_exe.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 fn contains_word_or_phrase(haystack: &str, needle: &str) -> bool {
@@ -380,7 +377,14 @@ pub fn classify_control_label(label: &str, ctx: &ActionRiskContext) -> RiskCateg
     {
         return RiskCategory::SettingOrPermissionChange;
     }
-    if norm == "delete" && ctx.window_title.as_deref().unwrap_or("").to_lowercase().contains("trash") {
+    if norm == "delete"
+        && ctx
+            .window_title
+            .as_deref()
+            .unwrap_or("")
+            .to_lowercase()
+            .contains("trash")
+    {
         return RiskCategory::PermanentDeletion;
     }
     RiskCategory::StandardInput
@@ -500,7 +504,9 @@ impl SafetyPolicy {
                         .or(ctx.window_title.as_deref())
                         .unwrap_or("unknown")
                 ),
-                safer_alternative: Some("Remove the application from block_apps or target an allowed window.".into()),
+                safer_alternative: Some(
+                    "Remove the application from block_apps or target an allowed window.".into(),
+                ),
             };
         }
 
@@ -519,7 +525,9 @@ impl SafetyPolicy {
                         .unwrap_or("unknown"),
                     self.allow_apps
                 ),
-                safer_alternative: Some("Add the target app to allow_apps via cu_safety_policy.".into()),
+                safer_alternative: Some(
+                    "Add the target app to allow_apps via cu_safety_policy.".into(),
+                ),
             };
         }
 
@@ -631,8 +639,9 @@ impl SafetyPolicy {
         if self.mode == SafetyMode::DraftOnly && category == RiskCategory::OutboundSend {
             return PolicyDecision::Block {
                 category,
-                reason: risk_note
-                    .unwrap_or_else(|| "Draft-only safety mode blocks outbound send actions.".into()),
+                reason: risk_note.unwrap_or_else(|| {
+                    "Draft-only safety mode blocks outbound send actions.".into()
+                }),
                 safer_alternative: Some("Keep the message open as an unsent draft.".into()),
             };
         }
@@ -649,18 +658,23 @@ impl SafetyPolicy {
                 RiskCategory::OutboundSend => {
                     Some("Leave as draft or confirm explicitly before sending.".into())
                 }
-                RiskCategory::PasswordField => {
-                    Some("Have the human enter credentials directly into the password field.".into())
-                }
-                RiskCategory::TerminalCommand => {
-                    Some("Verify the command carefully or run with explicit user confirmation.".into())
-                }
+                RiskCategory::PasswordField => Some(
+                    "Have the human enter credentials directly into the password field.".into(),
+                ),
+                RiskCategory::TerminalCommand => Some(
+                    "Verify the command carefully or run with explicit user confirmation.".into(),
+                ),
                 _ => Some("Confirm the action with the user or switch safety policy mode.".into()),
             };
             return PolicyDecision::Block {
                 category,
-                reason: risk_note
-                    .unwrap_or_else(|| format!("Blocked by {:?} policy: {}", self.mode, category.display_name())),
+                reason: risk_note.unwrap_or_else(|| {
+                    format!(
+                        "Blocked by {:?} policy: {}",
+                        self.mode,
+                        category.display_name()
+                    )
+                }),
                 safer_alternative: alt,
             };
         }
@@ -683,11 +697,26 @@ mod tests {
     #[test]
     fn classifies_risky_labels_accurately() {
         let ctx = ActionRiskContext::default();
-        assert_eq!(classify_control_label("Send Email", &ctx), RiskCategory::OutboundSend);
-        assert_eq!(classify_control_label("Empty Recycle Bin", &ctx), RiskCategory::PermanentDeletion);
-        assert_eq!(classify_control_label("Confirm Payment", &ctx), RiskCategory::FinancialTransaction);
-        assert_eq!(classify_control_label("Reset Settings", &ctx), RiskCategory::SettingOrPermissionChange);
-        assert_eq!(classify_control_label("Zoom In", &ctx), RiskCategory::StandardInput);
+        assert_eq!(
+            classify_control_label("Send Email", &ctx),
+            RiskCategory::OutboundSend
+        );
+        assert_eq!(
+            classify_control_label("Empty Recycle Bin", &ctx),
+            RiskCategory::PermanentDeletion
+        );
+        assert_eq!(
+            classify_control_label("Confirm Payment", &ctx),
+            RiskCategory::FinancialTransaction
+        );
+        assert_eq!(
+            classify_control_label("Reset Settings", &ctx),
+            RiskCategory::SettingOrPermissionChange
+        );
+        assert_eq!(
+            classify_control_label("Zoom In", &ctx),
+            RiskCategory::StandardInput
+        );
     }
 
     #[test]
@@ -721,11 +750,19 @@ mod tests {
             ..Default::default()
         };
         let d1 = policy.evaluate_action(
-            &AgentAction::HotkeyStr { combo: "ctrl+w".into() },
+            &AgentAction::HotkeyStr {
+                combo: "ctrl+w".into(),
+            },
             &calc_ctx,
             false,
         );
-        assert!(matches!(d1, PolicyDecision::Block { category: RiskCategory::NonTabbedTabShortcut, .. }));
+        assert!(matches!(
+            d1,
+            PolicyDecision::Block {
+                category: RiskCategory::NonTabbedTabShortcut,
+                ..
+            }
+        ));
 
         let chrome_ctx = ActionRiskContext {
             app_name: Some("chrome.exe".into()),
@@ -733,7 +770,9 @@ mod tests {
             ..Default::default()
         };
         let d2 = policy.evaluate_action(
-            &AgentAction::HotkeyStr { combo: "ctrl+w".into() },
+            &AgentAction::HotkeyStr {
+                combo: "ctrl+w".into(),
+            },
             &chrome_ctx,
             false,
         );
@@ -744,11 +783,19 @@ mod tests {
             ..Default::default()
         };
         let d3 = policy.evaluate_action(
-            &AgentAction::TypeText { text: "del /f *".into() },
+            &AgentAction::TypeText {
+                text: "del /f *".into(),
+            },
             &cmd_ctx,
             false,
         );
-        assert!(matches!(d3, PolicyDecision::Block { category: RiskCategory::TerminalCommand, .. }));
+        assert!(matches!(
+            d3,
+            PolicyDecision::Block {
+                category: RiskCategory::TerminalCommand,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -762,8 +809,21 @@ mod tests {
             control_label: Some("Send".into()),
             ..Default::default()
         };
-        let d = policy.evaluate_action(&AgentAction::ClickMark { mark_id: 1, modifiers: None }, &ctx, true);
-        assert!(matches!(d, PolicyDecision::Block { category: RiskCategory::OutboundSend, .. }));
+        let d = policy.evaluate_action(
+            &AgentAction::ClickMark {
+                mark_id: 1,
+                modifiers: None,
+            },
+            &ctx,
+            true,
+        );
+        assert!(matches!(
+            d,
+            PolicyDecision::Block {
+                category: RiskCategory::OutboundSend,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -776,7 +836,13 @@ mod tests {
             is_password_field: true,
             ..Default::default()
         };
-        let d = policy.evaluate_action(&AgentAction::TypeText { text: "secret".into() }, &ctx, false);
+        let d = policy.evaluate_action(
+            &AgentAction::TypeText {
+                text: "secret".into(),
+            },
+            &ctx,
+            false,
+        );
         assert!(matches!(
             d,
             PolicyDecision::Allow {

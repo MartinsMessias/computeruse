@@ -1,6 +1,3 @@
-use std::thread;
-use std::time::{Duration, Instant};
-use serde::{Deserialize, Serialize};
 use crate::clipboard;
 use crate::edit;
 use crate::error::{CuError, Result};
@@ -14,6 +11,9 @@ use crate::takeover::HumanTakeoverMonitor;
 use crate::telemetry::global_telemetry;
 use crate::types::{MouseButton, Point, Rect, WindowInfo};
 use crate::window;
+use serde::{Deserialize, Serialize};
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// A perception snapshot delivered to an LLM at each turn of the agent loop.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -342,7 +342,11 @@ impl AgentEnvironment {
     }
 
     /// Observes a specific target window by HWND or title substring, or defaults to the foreground window.
-    pub fn observe_target(&mut self, target_hwnd: Option<isize>, target_title: Option<&str>) -> Result<Observation> {
+    pub fn observe_target(
+        &mut self,
+        target_hwnd: Option<isize>,
+        target_title: Option<&str>,
+    ) -> Result<Observation> {
         let win = if let Some(h) = target_hwnd.filter(|&h| h != 0) {
             window::find_window_by_hwnd(h)?
         } else if let Some(title) = target_title.filter(|t| !t.trim().is_empty()) {
@@ -353,7 +357,12 @@ impl AgentEnvironment {
                 title: "Desktop".into(),
                 class_name: "Desktop".into(),
                 pid: 0,
-                rect: Rect { x: 0, y: 0, width: 1920, height: 1080 },
+                rect: Rect {
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 1080,
+                },
                 is_visible: true,
                 is_minimized: false,
                 is_maximized: false,
@@ -398,17 +407,34 @@ impl AgentEnvironment {
     }
 
     /// Computes the structural UI delta between a baseline (hwnd, title, marks_count) and a new Observation.
-    fn compute_delta(prev_hwnd: isize, prev_title: &str, prev_marks: usize, obs: &Observation) -> UiDelta {
+    fn compute_delta(
+        prev_hwnd: isize,
+        prev_title: &str,
+        prev_marks: usize,
+        obs: &Observation,
+    ) -> UiDelta {
         let hwnd_changed = prev_hwnd != 0 && prev_hwnd != obs.window_hwnd;
         let title_changed = !prev_title.is_empty() && prev_title != obs.window_title;
         let marks_delta = (obs.marks.len() as i32) - (prev_marks as i32);
 
         let summary = if hwnd_changed {
-            format!("Window switched -> \"{}\" (HWND={}, {} marks)", obs.window_title, obs.window_hwnd, obs.marks.len())
+            format!(
+                "Window switched -> \"{}\" (HWND={}, {} marks)",
+                obs.window_title,
+                obs.window_hwnd,
+                obs.marks.len()
+            )
         } else if title_changed {
-            format!("Title changed -> \"{}\" (marks {:+})", obs.window_title, marks_delta)
+            format!(
+                "Title changed -> \"{}\" (marks {:+})",
+                obs.window_title, marks_delta
+            )
         } else if marks_delta != 0 {
-            format!("UI tree updated ({:+} interactive elements, total {})", marks_delta, obs.marks.len())
+            format!(
+                "UI tree updated ({:+} interactive elements, total {})",
+                marks_delta,
+                obs.marks.len()
+            )
         } else {
             "UI structure unchanged".to_string()
         };
@@ -427,9 +453,21 @@ impl AgentEnvironment {
         if self.last_som.is_none() {
             let _ = self.observe();
         }
-        let (base_hwnd, base_title, base_marks, base_rect) = self.last_som.as_ref()
+        let (base_hwnd, base_title, base_marks, base_rect) = self
+            .last_som
+            .as_ref()
             .map(|s| (s.hwnd, s.title.clone(), s.elements.len(), s.window_rect))
-            .unwrap_or((0, String::new(), 0, Rect { x: 0, y: 0, width: 256, height: 256 }));
+            .unwrap_or((
+                0,
+                String::new(),
+                0,
+                Rect {
+                    x: 0,
+                    y: 0,
+                    width: 256,
+                    height: 256,
+                },
+            ));
 
         let probe_rect = Rect {
             x: base_rect.x + (base_rect.width as i32 / 4),
@@ -446,21 +484,35 @@ impl AgentEnvironment {
             thread::sleep(Duration::from_millis(25));
             let obs = self.observe()?;
             let mut delta = Self::compute_delta(base_hwnd, &base_title, base_marks, &obs);
-            let cur_visual_hash = crate::pixel::region_visual_checksum(probe_rect).unwrap_or(base_visual_hash);
+            let cur_visual_hash =
+                crate::pixel::region_visual_checksum(probe_rect).unwrap_or(base_visual_hash);
             let visual_changed = base_visual_hash != 0 && cur_visual_hash != base_visual_hash;
-            if visual_changed && !delta.hwnd_changed && !delta.title_changed && delta.marks_delta == 0 {
+            if visual_changed
+                && !delta.hwnd_changed
+                && !delta.title_changed
+                && delta.marks_delta == 0
+            {
                 delta.summary = "Visual canvas/pixel state updated".to_string();
             }
             let elapsed = start.elapsed().as_millis() as u64;
 
-            if delta.hwnd_changed || delta.title_changed || delta.marks_delta != 0 || visual_changed || start.elapsed() >= timeout {
+            if delta.hwnd_changed
+                || delta.title_changed
+                || delta.marks_delta != 0
+                || visual_changed
+                || start.elapsed() >= timeout
+            {
                 return Ok((delta, obs, elapsed));
             }
         }
     }
 
     /// Reactively polls the active window until `target_text` (case-insensitive) appears in either the SoM snapshot or UIA window text.
-    pub fn wait_for_text(&mut self, target_text: &str, timeout_ms: u64) -> Result<(Observation, u64)> {
+    pub fn wait_for_text(
+        &mut self,
+        target_text: &str,
+        timeout_ms: u64,
+    ) -> Result<(Observation, u64)> {
         let lower = target_text.to_lowercase();
         let start = std::time::Instant::now();
         let timeout = Duration::from_millis(timeout_ms.max(25));
@@ -504,14 +556,18 @@ impl AgentEnvironment {
 
     fn step_internal(&mut self, action: AgentAction, observe_after: bool) -> Result<StepResult> {
         let step_start = Instant::now();
-        let (prev_hwnd, prev_pid, prev_title, prev_marks) = self.last_som.as_ref()
+        let (prev_hwnd, prev_pid, prev_title, prev_marks) = self
+            .last_som
+            .as_ref()
             .map(|s| (s.hwnd, s.pid, s.title.clone(), s.elements.len()))
             .unwrap_or((0, 0, String::new(), 0));
 
         // 1. Human takeover check (zero-cost when disabled)
         let cur_front_pid = window::foreground_window().ok().map(|w| w.pid);
-        self.takeover
-            .ensure_agent_control(if prev_pid != 0 { Some(prev_pid) } else { None }, cur_front_pid)?;
+        self.takeover.ensure_agent_control(
+            if prev_pid != 0 { Some(prev_pid) } else { None },
+            cur_front_pid,
+        )?;
 
         // 2. Safety policy evaluation
         let risk_ctx = self.build_risk_context(&action);
@@ -551,7 +607,10 @@ impl AgentEnvironment {
                             .map_err(|r| CuError::StaleTarget(r.to_string()))?
                     } else {
                         som.find_by_mark(mark_id).ok_or_else(|| {
-                            CuError::NotFound(format!("Mark ID [{}] not found in current perception snapshot", mark_id))
+                            CuError::NotFound(format!(
+                                "Mark ID [{}] not found in current perception snapshot",
+                                mark_id
+                            ))
                         })?
                     };
                     let center = el.center;
@@ -560,9 +619,14 @@ impl AgentEnvironment {
                     self.takeover.record_synthetic_pointer(center);
                     mouse::click_modified(MouseButton::Left, Some(center), &mods)?;
                     self.takeover.end_pointer_action();
-                    message = format!("Clicked Mark [{:02}] \"{}\" at ({}, {})", mark_id, name, center.x, center.y);
+                    message = format!(
+                        "Clicked Mark [{:02}] \"{}\" at ({}, {})",
+                        mark_id, name, center.x, center.y
+                    );
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
@@ -573,16 +637,29 @@ impl AgentEnvironment {
                 if let Some(ref som) = self.last_som {
                     if let Some(el) = som.find_by_name(&name) {
                         mouse::click(MouseButton::Left, Some(el.center))?;
-                        message = format!("Clicked Element \"{}\" (Mark [{:02}]) at ({}, {})", el.name, el.mark_id, el.center.x, el.center.y);
+                        message = format!(
+                            "Clicked Element \"{}\" (Mark [{:02}]) at ({}, {})",
+                            el.name, el.mark_id, el.center.x, el.center.y
+                        );
                     } else {
-                        return Err(CuError::NotFound(format!("Element with name matching \"{}\" not found", name)));
+                        return Err(CuError::NotFound(format!(
+                            "Element with name matching \"{}\" not found",
+                            name
+                        )));
                     }
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
-            AgentAction::ClickRel { x, y, button, modifiers } => {
+            AgentAction::ClickRel {
+                x,
+                y,
+                button,
+                modifiers,
+            } => {
                 if self.last_som.is_none() {
                     let _ = self.observe();
                 }
@@ -593,13 +670,23 @@ impl AgentEnvironment {
                     let abs_x = r.x + ((r.width as f64) * x.clamp(0.0, 1.0)).round() as i32;
                     let abs_y = r.y + ((r.height as f64) * y.clamp(0.0, 1.0)).round() as i32;
                     mouse::click_modified(btn, Some(Point { x: abs_x, y: abs_y }), &mods)?;
-                    message = format!("Clicked window-relative ({:.2}, {:.2}) -> Screen ({}, {})", x, y, abs_x, abs_y);
+                    message = format!(
+                        "Clicked window-relative ({:.2}, {:.2}) -> Screen ({}, {})",
+                        x, y, abs_x, abs_y
+                    );
                 } else {
-                    return Err(CuError::Internal("No active window to calculate relative coordinates".into()));
+                    return Err(CuError::Internal(
+                        "No active window to calculate relative coordinates".into(),
+                    ));
                 }
             }
 
-            AgentAction::ClickCoords { x, y, button, modifiers } => {
+            AgentAction::ClickCoords {
+                x,
+                y,
+                button,
+                modifiers,
+            } => {
                 let btn = button.unwrap_or(MouseButton::Left);
                 let mods = modifiers.unwrap_or_default();
                 mouse::click_modified(btn, Some(Point { x, y }), &mods)?;
@@ -615,10 +702,15 @@ impl AgentEnvironment {
                         mouse::double_click(MouseButton::Left, Some(el.center))?;
                         message = format!("Double-clicked Mark [{:02}] \"{}\"", mark_id, el.name);
                     } else {
-                        return Err(CuError::NotFound(format!("Mark ID [{}] not found", mark_id)));
+                        return Err(CuError::NotFound(format!(
+                            "Mark ID [{}] not found",
+                            mark_id
+                        )));
                     }
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
@@ -635,7 +727,9 @@ impl AgentEnvironment {
                             return Err(CuError::NotFound(format!("Mark ID [{}] not found", mid)));
                         }
                     } else {
-                        return Err(CuError::Internal("No perception snapshot available.".into()));
+                        return Err(CuError::Internal(
+                            "No perception snapshot available.".into(),
+                        ));
                     }
                 } else {
                     let pt = match (x, y) {
@@ -654,12 +748,20 @@ impl AgentEnvironment {
                 if let Some(ref som) = self.last_som {
                     if let Some(el) = som.find_by_mark(mark_id) {
                         mouse::click(MouseButton::Right, Some(el.center))?;
-                        message = format!("Right-clicked Mark [{:02}] \"{}\" at ({}, {})", mark_id, el.name, el.center.x, el.center.y);
+                        message = format!(
+                            "Right-clicked Mark [{:02}] \"{}\" at ({}, {})",
+                            mark_id, el.name, el.center.x, el.center.y
+                        );
                     } else {
-                        return Err(CuError::NotFound(format!("Mark ID [{}] not found", mark_id)));
+                        return Err(CuError::NotFound(format!(
+                            "Mark ID [{}] not found",
+                            mark_id
+                        )));
                     }
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
@@ -670,37 +772,61 @@ impl AgentEnvironment {
                 if let Some(ref som) = self.last_som {
                     if let Some(el) = som.find_by_mark(mark_id) {
                         mouse::move_smooth(el.center, 90)?;
-                        message = format!("Hovered smoothly over Mark [{:02}] \"{}\" at ({}, {})", mark_id, el.name, el.center.x, el.center.y);
+                        message = format!(
+                            "Hovered smoothly over Mark [{:02}] \"{}\" at ({}, {})",
+                            mark_id, el.name, el.center.x, el.center.y
+                        );
                     } else {
-                        return Err(CuError::NotFound(format!("Mark ID [{}] not found", mark_id)));
+                        return Err(CuError::NotFound(format!(
+                            "Mark ID [{}] not found",
+                            mark_id
+                        )));
                     }
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
-            AgentAction::DragMarkToMark { from_mark, to_mark, modifiers } => {
+            AgentAction::DragMarkToMark {
+                from_mark,
+                to_mark,
+                modifiers,
+            } => {
                 if self.last_som.is_none() {
                     let _ = self.observe();
                 }
                 if let Some(ref som) = self.last_som {
-                    let el_from = som.find_by_mark(from_mark)
-                        .ok_or_else(|| CuError::NotFound(format!("From Mark ID [{}] not found", from_mark)))?;
-                    let el_to = som.find_by_mark(to_mark)
-                        .ok_or_else(|| CuError::NotFound(format!("To Mark ID [{}] not found", to_mark)))?;
+                    let el_from = som.find_by_mark(from_mark).ok_or_else(|| {
+                        CuError::NotFound(format!("From Mark ID [{}] not found", from_mark))
+                    })?;
+                    let el_to = som.find_by_mark(to_mark).ok_or_else(|| {
+                        CuError::NotFound(format!("To Mark ID [{}] not found", to_mark))
+                    })?;
                     let p1 = el_from.center;
                     let p2 = el_to.center;
                     let n1 = el_from.name.clone();
                     let n2 = el_to.name.clone();
                     let mods = modifiers.unwrap_or_default();
                     mouse::drag_modified(p1, p2, MouseButton::Left, &mods)?;
-                    message = format!("Dragged Mark [{:02}] \"{}\" -> Mark [{:02}] \"{}\"", from_mark, n1, to_mark, n2);
+                    message = format!(
+                        "Dragged Mark [{:02}] \"{}\" -> Mark [{:02}] \"{}\"",
+                        from_mark, n1, to_mark, n2
+                    );
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
-            AgentAction::FillMark { mark_id, text, clear, submit } => {
+            AgentAction::FillMark {
+                mark_id,
+                text,
+                clear,
+                submit,
+            } => {
                 if self.last_som.is_none() {
                     let _ = self.observe();
                 }
@@ -730,9 +856,19 @@ impl AgentEnvironment {
                         thread::sleep(Duration::from_millis(20));
                         keyboard::key_press("enter")?;
                     }
-                    message = format!("Filled Mark [{:02}] \"{}\" with {} chars via {} (clear={}, submit={})", mark_id, name, text.len(), route, clear.unwrap_or(true), submit.unwrap_or(false));
+                    message = format!(
+                        "Filled Mark [{:02}] \"{}\" with {} chars via {} (clear={}, submit={})",
+                        mark_id,
+                        name,
+                        text.len(),
+                        route,
+                        clear.unwrap_or(true),
+                        submit.unwrap_or(false)
+                    );
                 } else {
-                    return Err(CuError::Internal("No perception snapshot available.".into()));
+                    return Err(CuError::Internal(
+                        "No perception snapshot available.".into(),
+                    ));
                 }
             }
 
@@ -743,7 +879,10 @@ impl AgentEnvironment {
 
             AgentAction::PasteText { text } => {
                 keyboard::paste_text(&text)?;
-                message = format!("Pasted {} characters via non-destructive clipboard", text.len());
+                message = format!(
+                    "Pasted {} characters via non-destructive clipboard",
+                    text.len()
+                );
             }
 
             AgentAction::KeyPress { key } => {
@@ -761,14 +900,24 @@ impl AgentEnvironment {
                 message = format!("Dispatched hotkey: '{}'", combo);
             }
 
-            AgentAction::Scroll { amount, horizontal, mark_id, x, y, modifiers } => {
+            AgentAction::Scroll {
+                amount,
+                horizontal,
+                mark_id,
+                x,
+                y,
+                modifiers,
+            } => {
                 let is_horiz = horizontal.unwrap_or(false);
                 let mods = modifiers.unwrap_or_default();
                 let target_pt = if let Some(mid) = mark_id {
                     if self.last_som.is_none() {
                         let _ = self.observe();
                     }
-                    self.last_som.as_ref().and_then(|s| s.find_by_mark(mid)).map(|e| e.center)
+                    self.last_som
+                        .as_ref()
+                        .and_then(|s| s.find_by_mark(mid))
+                        .map(|e| e.center)
                 } else if let (Some(px), Some(py)) = (x, y) {
                     Some(Point { x: px, y: py })
                 } else {
@@ -778,7 +927,13 @@ impl AgentEnvironment {
                 message = format!("Scrolled amount: {} (horizontal: {})", amount, is_horiz);
             }
 
-            AgentAction::DragRel { from_x, from_y, to_x, to_y, modifiers } => {
+            AgentAction::DragRel {
+                from_x,
+                from_y,
+                to_x,
+                to_y,
+                modifiers,
+            } => {
                 if let Some(ref som) = self.last_som {
                     let r = som.window_rect;
                     let p1 = Point {
@@ -791,9 +946,14 @@ impl AgentEnvironment {
                     };
                     let mods = modifiers.unwrap_or_default();
                     mouse::drag_modified(p1, p2, MouseButton::Left, &mods)?;
-                    message = format!("Dragged from ({:.2}, {:.2}) to ({:.2}, {:.2})", from_x, from_y, to_x, to_y);
+                    message = format!(
+                        "Dragged from ({:.2}, {:.2}) to ({:.2}, {:.2})",
+                        from_x, from_y, to_x, to_y
+                    );
                 } else {
-                    return Err(CuError::Internal("No active window to calculate drag coordinates".into()));
+                    return Err(CuError::Internal(
+                        "No active window to calculate drag coordinates".into(),
+                    ));
                 }
             }
 
@@ -844,19 +1004,41 @@ impl AgentEnvironment {
 
             AgentAction::BrowserNavigate { url, new_tab } => {
                 let st = crate::browser::navigate(&url, new_tab.unwrap_or(false), 1800)?;
-                message = format!("Navigated {} (HWND={}) to '{}'", st.browser_name, st.hwnd, url);
+                message = format!(
+                    "Navigated {} (HWND={}) to '{}'",
+                    st.browser_name, st.hwnd, url
+                );
                 skip_settle = true;
             }
 
-            AgentAction::BrowserSearch { query, engine, new_tab } => {
-                let st = crate::browser::search_web(&query, engine.as_deref(), new_tab.unwrap_or(false))?;
-                message = format!("Searched '{}' on {} in {}", query, engine.unwrap_or_else(|| "google".into()), st.browser_name);
+            AgentAction::BrowserSearch {
+                query,
+                engine,
+                new_tab,
+            } => {
+                let st = crate::browser::search_web(
+                    &query,
+                    engine.as_deref(),
+                    new_tab.unwrap_or(false),
+                )?;
+                message = format!(
+                    "Searched '{}' on {} in {}",
+                    query,
+                    engine.unwrap_or_else(|| "google".into()),
+                    st.browser_name
+                );
                 skip_settle = true;
             }
 
-            AgentAction::BrowserAction { browser_action, tab_index } => {
+            AgentAction::BrowserAction {
+                browser_action,
+                tab_index,
+            } => {
                 let st = crate::browser::browser_action(&browser_action, tab_index)?;
-                message = format!("Executed browser action '{}' on {} (title: '{}')", browser_action, st.browser_name, st.window_title);
+                message = format!(
+                    "Executed browser action '{}' on {} (title: '{}')",
+                    browser_action, st.browser_name, st.window_title
+                );
                 skip_settle = true;
             }
 
@@ -885,7 +1067,16 @@ impl AgentEnvironment {
             let dummy_obs = Observation {
                 window_title: prev_title,
                 window_hwnd: prev_hwnd,
-                window_rect: self.last_som.as_ref().map(|s| s.window_rect).unwrap_or(Rect { x: 0, y: 0, width: 0, height: 0 }),
+                window_rect: self
+                    .last_som
+                    .as_ref()
+                    .map(|s| s.window_rect)
+                    .unwrap_or(Rect {
+                        x: 0,
+                        y: 0,
+                        width: 0,
+                        height: 0,
+                    }),
                 is_maximized: false,
                 cursor_pos: Point { x: 0, y: 0 },
                 clipboard_preview: None,
@@ -919,12 +1110,7 @@ impl AgentEnvironment {
     }
 
     /// Autonomous loop: runs iteratively until the brain decides `Done` or `Fail`, or `max_steps` is reached.
-    pub fn run_loop<F>(
-        &mut self,
-        goal: &str,
-        max_steps: usize,
-        mut brain: F,
-    ) -> Result<String>
+    pub fn run_loop<F>(&mut self, goal: &str, max_steps: usize, mut brain: F) -> Result<String>
     where
         F: FnMut(&str, &Observation) -> Result<AgentAction>,
     {
@@ -937,7 +1123,10 @@ impl AgentEnvironment {
         let mut obs = self.observe()?;
 
         for step_idx in 1..=max_steps {
-            println!("\n>>> STEP {}/{} | ACTIVE WINDOW: \"{}\" <<<", step_idx, max_steps, obs.window_title);
+            println!(
+                "\n>>> STEP {}/{} | ACTIVE WINDOW: \"{}\" <<<",
+                step_idx, max_steps, obs.window_title
+            );
             println!("Interactive Marks visible: {}", obs.marks.len());
 
             // Brain decides next atomic action based on current observation
@@ -953,8 +1142,8 @@ impl AgentEnvironment {
                 return Ok(res.message);
             }
 
-            let visual_hash = crate::pixel::region_visual_checksum(res.observation.window_rect)
-                .unwrap_or(0);
+            let visual_hash =
+                crate::pixel::region_visual_checksum(res.observation.window_rect).unwrap_or(0);
             let (_changed, stalled) = self.stall_detector.record_state(
                 res.observation.window_hwnd,
                 &res.observation.window_title,
@@ -971,7 +1160,10 @@ impl AgentEnvironment {
             obs = res.observation;
         }
 
-        Err(CuError::Internal(format!("Exceeded maximum of {} steps without completing goal", max_steps)))
+        Err(CuError::Internal(format!(
+            "Exceeded maximum of {} steps without completing goal",
+            max_steps
+        )))
     }
 }
 
@@ -986,103 +1178,216 @@ impl AgentAction {
         }
 
         if let Some(obj) = val.as_object() {
-            let parse_mods = |o: &serde_json::Map<String, serde_json::Value>| -> Option<Vec<String>> {
-                o.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                    arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-                })
-            };
+            let parse_mods =
+                |o: &serde_json::Map<String, serde_json::Value>| -> Option<Vec<String>> {
+                    o.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
+                        arr.iter()
+                            .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                };
             // Handle {"type": "..."} or {"action": "..."} with shorthand names
-            if let Some(tag) = obj.get("action").or_else(|| obj.get("type")).and_then(|v| v.as_str()) {
+            if let Some(tag) = obj
+                .get("action")
+                .or_else(|| obj.get("type"))
+                .and_then(|v| v.as_str())
+            {
                 let norm = tag.to_lowercase().replace('-', "_");
                 match norm.as_str() {
                     "click_mark" | "clickmark" => {
-                        let mark_id = obj.get("mark_id").or_else(|| obj.get("id")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        return Ok(AgentAction::ClickMark { mark_id, modifiers: parse_mods(obj) });
+                        let mark_id = obj
+                            .get("mark_id")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
+                        return Ok(AgentAction::ClickMark {
+                            mark_id,
+                            modifiers: parse_mods(obj),
+                        });
                     }
                     "double_click_mark" | "doubleclickmark" => {
-                        let mark_id = obj.get("mark_id").or_else(|| obj.get("id")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        let mark_id = obj
+                            .get("mark_id")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
                         return Ok(AgentAction::DoubleClickMark { mark_id });
                     }
                     "triple_click" | "tripleclick" | "triple_click_mark" => {
-                        let mark_id = obj.get("mark_id").or_else(|| obj.get("id")).and_then(|v| v.as_u64()).map(|v| v as usize);
+                        let mark_id = obj
+                            .get("mark_id")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_u64())
+                            .map(|v| v as usize);
                         let x = obj.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
                         let y = obj.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
                         return Ok(AgentAction::TripleClick { mark_id, x, y });
                     }
                     "right_click_mark" | "rightclickmark" => {
-                        let mark_id = obj.get("mark_id").or_else(|| obj.get("id")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        let mark_id = obj
+                            .get("mark_id")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
                         return Ok(AgentAction::RightClickMark { mark_id });
                     }
                     "hover_mark" | "hovermark" => {
-                        let mark_id = obj.get("mark_id").or_else(|| obj.get("id")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        let mark_id = obj
+                            .get("mark_id")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
                         return Ok(AgentAction::HoverMark { mark_id });
                     }
                     "drag_mark_to_mark" | "dragmarktomark" | "drag_mark" => {
-                        let from_mark = obj.get("from_mark").or_else(|| obj.get("from")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        let to_mark = obj.get("to_mark").or_else(|| obj.get("to")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        return Ok(AgentAction::DragMarkToMark { from_mark, to_mark, modifiers: parse_mods(obj) });
+                        let from_mark = obj
+                            .get("from_mark")
+                            .or_else(|| obj.get("from"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
+                        let to_mark = obj
+                            .get("to_mark")
+                            .or_else(|| obj.get("to"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
+                        return Ok(AgentAction::DragMarkToMark {
+                            from_mark,
+                            to_mark,
+                            modifiers: parse_mods(obj),
+                        });
                     }
                     "fill_mark" | "fillmark" | "fill" => {
-                        let mark_id = obj.get("mark_id").or_else(|| obj.get("id")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        let text = obj.get("text").or_else(|| obj.get("value")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let mark_id = obj
+                            .get("mark_id")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as usize;
+                        let text = obj
+                            .get("text")
+                            .or_else(|| obj.get("value"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         let clear = obj.get("clear").and_then(|v| v.as_bool());
                         let submit = obj.get("submit").and_then(|v| v.as_bool());
-                        return Ok(AgentAction::FillMark { mark_id, text, clear, submit });
+                        return Ok(AgentAction::FillMark {
+                            mark_id,
+                            text,
+                            clear,
+                            submit,
+                        });
                     }
                     "paste_text" | "pastetext" | "paste" => {
-                        let text = obj.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let text = obj
+                            .get("text")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         return Ok(AgentAction::PasteText { text });
                     }
                     "wait_for_text" | "waitfortext" => {
-                        let text = obj.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                        let timeout_ms = obj.get("timeout_ms").or_else(|| obj.get("ms")).and_then(|v| v.as_u64());
+                        let text = obj
+                            .get("text")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let timeout_ms = obj
+                            .get("timeout_ms")
+                            .or_else(|| obj.get("ms"))
+                            .and_then(|v| v.as_u64());
                         return Ok(AgentAction::WaitForText { text, timeout_ms });
                     }
                     "click_name" | "clickname" => {
-                        let name = obj.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let name = obj
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         return Ok(AgentAction::ClickName { name });
                     }
                     "click_rel" | "clickrel" => {
                         let x = obj.get("x").and_then(|v| v.as_f64()).unwrap_or(0.5);
                         let y = obj.get("y").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                        return Ok(AgentAction::ClickRel { x, y, button: None, modifiers: parse_mods(obj) });
+                        return Ok(AgentAction::ClickRel {
+                            x,
+                            y,
+                            button: None,
+                            modifiers: parse_mods(obj),
+                        });
                     }
                     "click_coords" | "clickcoords" | "click" => {
                         let x = obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                         let y = obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                        return Ok(AgentAction::ClickCoords { x, y, button: None, modifiers: parse_mods(obj) });
+                        return Ok(AgentAction::ClickCoords {
+                            x,
+                            y,
+                            button: None,
+                            modifiers: parse_mods(obj),
+                        });
                     }
                     "type_text" | "typetext" | "type" => {
-                        let text = obj.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let text = obj
+                            .get("text")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         return Ok(AgentAction::TypeText { text });
                     }
                     "key_press" | "keypress" | "key" => {
-                        let key = obj.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let key = obj
+                            .get("key")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         return Ok(AgentAction::KeyPress { key });
                     }
                     "hotkey_str" | "hotkeystr" | "hotkey" => {
                         if let Some(combo) = obj.get("combo").and_then(|v| v.as_str()) {
-                            return Ok(AgentAction::HotkeyStr { combo: combo.to_string() });
+                            return Ok(AgentAction::HotkeyStr {
+                                combo: combo.to_string(),
+                            });
                         }
                         if let Some(arr) = obj.get("keys").and_then(|v| v.as_array()) {
-                            let keys = arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect();
+                            let keys = arr
+                                .iter()
+                                .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                                .collect();
                             return Ok(AgentAction::Hotkey { keys });
                         }
                     }
                     "scroll" => {
-                        let amount = obj.get("amount").and_then(|v| v.as_i64()).unwrap_or(-350) as i32;
+                        let amount =
+                            obj.get("amount").and_then(|v| v.as_i64()).unwrap_or(-350) as i32;
                         let horizontal = obj.get("horizontal").and_then(|v| v.as_bool());
-                        let mark_id = obj.get("mark_id").and_then(|v| v.as_u64()).map(|v| v as usize);
+                        let mark_id = obj
+                            .get("mark_id")
+                            .and_then(|v| v.as_u64())
+                            .map(|v| v as usize);
                         let x = obj.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
                         let y = obj.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
-                        return Ok(AgentAction::Scroll { amount, horizontal, mark_id, x, y, modifiers: parse_mods(obj) });
+                        return Ok(AgentAction::Scroll {
+                            amount,
+                            horizontal,
+                            mark_id,
+                            x,
+                            y,
+                            modifiers: parse_mods(obj),
+                        });
                     }
                     "focus_window" | "focuswindow" | "focus" => {
-                        let title = obj.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let title = obj
+                            .get("title")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         return Ok(AgentAction::FocusWindow { title });
                     }
                     "clipboard_set" | "clipboardset" => {
-                        let text = obj.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let text = obj
+                            .get("text")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         return Ok(AgentAction::ClipboardSet { text });
                     }
                     "wait" | "sleep" => {
@@ -1090,19 +1395,41 @@ impl AgentAction {
                         return Ok(AgentAction::Wait { ms });
                     }
                     "wait_for_change" | "waitforchange" => {
-                        let timeout_ms = obj.get("timeout_ms").or_else(|| obj.get("ms")).and_then(|v| v.as_u64()).unwrap_or(2000);
+                        let timeout_ms = obj
+                            .get("timeout_ms")
+                            .or_else(|| obj.get("ms"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(2000);
                         return Ok(AgentAction::WaitForChange { timeout_ms });
                     }
                     "browser_navigate" | "browsernavigate" | "navigate" | "goto" => {
-                        let url = obj.get("url").or_else(|| obj.get("target")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let url = obj
+                            .get("url")
+                            .or_else(|| obj.get("target"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         let new_tab = obj.get("new_tab").and_then(|v| v.as_bool());
                         return Ok(AgentAction::BrowserNavigate { url, new_tab });
                     }
                     "browser_search" | "browsersearch" | "web_search" => {
-                        let query = obj.get("query").or_else(|| obj.get("q")).or_else(|| obj.get("text")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                        let engine = obj.get("engine").and_then(|v| v.as_str()).map(|s| s.to_string());
+                        let query = obj
+                            .get("query")
+                            .or_else(|| obj.get("q"))
+                            .or_else(|| obj.get("text"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let engine = obj
+                            .get("engine")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
                         let new_tab = obj.get("new_tab").and_then(|v| v.as_bool());
-                        return Ok(AgentAction::BrowserSearch { query, engine, new_tab });
+                        return Ok(AgentAction::BrowserSearch {
+                            query,
+                            engine,
+                            new_tab,
+                        });
                     }
                     "browser_action" | "browseraction" | "tab_action" => {
                         let browser_action = obj
@@ -1112,8 +1439,15 @@ impl AgentAction {
                             .and_then(|v| v.as_str())
                             .unwrap_or("new_tab")
                             .to_string();
-                        let tab_index = obj.get("tab_index").or_else(|| obj.get("index")).and_then(|v| v.as_u64()).map(|v| v as u32);
-                        return Ok(AgentAction::BrowserAction { browser_action, tab_index });
+                        let tab_index = obj
+                            .get("tab_index")
+                            .or_else(|| obj.get("index"))
+                            .and_then(|v| v.as_u64())
+                            .map(|v| v as u32);
+                        return Ok(AgentAction::BrowserAction {
+                            browser_action,
+                            tab_index,
+                        });
                     }
                     _ => {}
                 }
@@ -1124,8 +1458,13 @@ impl AgentAction {
                 if let Some((outer_key, inner_val)) = obj.iter().next() {
                     if let Some(inner_obj) = inner_val.as_object() {
                         let mut merged = inner_obj.clone();
-                        merged.insert("action".to_string(), serde_json::Value::String(outer_key.clone()));
-                        if let Ok(act) = Self::from_flexible_json(&serde_json::Value::Object(merged)) {
+                        merged.insert(
+                            "action".to_string(),
+                            serde_json::Value::String(outer_key.clone()),
+                        );
+                        if let Ok(act) =
+                            Self::from_flexible_json(&serde_json::Value::Object(merged))
+                        {
                             return Ok(act);
                         }
                     }
@@ -1133,6 +1472,9 @@ impl AgentAction {
             }
         }
 
-        Err(CuError::InvalidArg(format!("Invalid action format: {}", val)))
+        Err(CuError::InvalidArg(format!(
+            "Invalid action format: {}",
+            val
+        )))
     }
 }

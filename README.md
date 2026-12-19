@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/MartinsMessias/computeruse/actions/workflows/ci.yml/badge.svg)](https://github.com/MartinsMessias/computeruse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![MCP 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05%20(60%20Tools)-green.svg)](#how-to-use-the-mcp-server-cu-mcp)
+[![MCP 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05%20(66%20Tools)-green.svg)](#how-to-use-the-mcp-server-cu-mcp)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](https://github.com/MartinsMessias/computeruse)
 [![LLM Context](https://img.shields.io/badge/LLMs-llms.txt%20%7C%20llms--full.txt-purple.svg)](llms.txt)
 
@@ -12,7 +12,8 @@ It gives AI agents (Claude Desktop, Claude Code, Cursor, Windsurf, Google Antigr
 
 > **Documentation & LLM Index:**
 > - [Architecture & The 4 Pillars (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
-> - [Concise LLM Context (`llms.txt`)](llms.txt) | [Full 60-Tool Technical Reference (`llms-full.txt`)](llms-full.txt)
+> - [Concise LLM Context (`llms.txt`)](llms.txt) | [Full 66-Tool Technical Reference (`llms-full.txt`)](llms-full.txt)
+> - [Parity & Technical Audit (`docs/parity-audit.md`)](docs/parity-audit.md) | [Architecture Decisions (`DECISIONS.md`)](DECISIONS.md)
 > - [Contributor & Agent Playbook (`AGENTS.md`)](AGENTS.md)
 
 ---
@@ -34,7 +35,7 @@ cargo install --path .
 
 ## How to Use the MCP Server (`cu mcp`)
 
-The `cu` binary includes a native **MCP `2024-11-05` stdio server** exposing **60 tools**, **5 live desktop & browser resources**, **prompts**, and **native Multi-Content image blocks**.
+The `cu` binary includes a native **MCP `2024-11-05` stdio server** exposing **66 tools**, **7 live desktop & browser resources**, **prompts**, and **native Multi-Content image blocks**.
 
 ### 1. Connect Your MCP Client
 
@@ -69,7 +70,7 @@ claude mcp add computeruse -- C:\Users\YOUR_USER\.cargo\bin\cu.exe mcp
 
 #### Google Antigravity CLI
 ```sh
-# Sync all 54 tool JSON schemas + instructions.md to ~/.gemini/antigravity-cli/mcp/computeruse
+# Sync all 66 tool JSON schemas + instructions.md to ~/.gemini/antigravity-cli/mcp/computeruse
 cu mcp --sync
 ```
 
@@ -172,24 +173,27 @@ Control existing user browser sessions (Chrome, Edge, Brave, Firefox) natively v
 
 ---
 
-### 3. Available MCP Tools (60 Tools)
+### 3. Available MCP Tools (66 Tools)
 
 | Category | Count | Tools |
 |---|---|---|
 | **Perception & Visual** | 7 | `cu_observe`, `cu_find_element`, `cu_read_window_text`, `cu_screenshot`, `cu_find_color`, `cu_count_color_ratio`, `cu_inspect_element_at` |
 | **Native Browser Use** | 6 | `cu_browser_open`, `cu_browser_navigate`, `cu_browser_search`, `cu_browser_action`, `cu_browser_get_state`, `cu_browser_read_page` |
 | **Semantic & Mouse Input** | 17 | `cu_click_mark`, `cu_right_click_mark`, `cu_hover_mark`, `cu_fill_mark`, `cu_drag_mark_to_mark`, `cu_click_name`, `cu_click_rel`, `cu_click_coords`, `cu_double_click`, `cu_triple_click`, `cu_long_click`, `cu_move`, `cu_drag`, `cu_drag_rel`, `cu_mouse_down`, `cu_mouse_up`, `cu_scroll` |
-| **Keyboard & Clipboard** | 7 | `cu_type`, `cu_key`, `cu_hotkey`, `cu_copy_selection`, `cu_clipboard_get`, `cu_clipboard_set`, `cu_clipboard_set_image` |
+| **Keyboard, Edit & Clipboard** | 8 | `cu_type`, `cu_key`, `cu_hotkey`, `cu_focused_edit`, `cu_copy_selection`, `cu_clipboard_get`, `cu_clipboard_set`, `cu_clipboard_set_image` |
 | **Atomic Batch & Reactive Sync** | 3 | `cu_batch`, `cu_wait_for_change`, `cu_wait_for_text` |
 | **Vector Canvas Engine** | 2 | `cu_canvas_draw`, `cu_canvas_clear` |
 | **Window & Modal Management** | 8 | `cu_focus_window`, `cu_list_windows`, `cu_close_window`, `cu_maximize_window`, `cu_minimize_window`, `cu_snap_window`, `cu_save_file_as`, `cu_check_modal` |
-| **System, Process & Audio** | 10 | `cu_launch_app`, `cu_list_processes`, `cu_kill_process`, `cu_resolve_association`, `cu_system_sound`, `cu_special_folder`, `cu_audio_beep`, `cu_audio_volume`, `cu_sysinfo`, `cu_sync_schemas` |
+| **Safety, Takeover & Diagnostics** | 4 | `cu_diagnostics`, `cu_safety_policy`, `cu_human_takeover`, `cu_telemetry` |
+| **System, Files, Process & Audio** | 11 | `cu_launch_app`, `cu_reveal_file`, `cu_list_processes`, `cu_kill_process`, `cu_resolve_association`, `cu_system_sound`, `cu_special_folder`, `cu_audio_beep`, `cu_audio_volume`, `cu_sysinfo`, `cu_sync_schemas` |
 
 ### 4. MCP Resources & Prompts
 
 - **Live Desktop Resources (`resources/read`)**:
   - `desktop://windows` — Visible top-level windows and coordinates (`application/json`).
   - `desktop://browser` — Active web browser state, live URL, and open tabs (`application/json`).
+  - `desktop://diagnostics` — DPI v2, input desktop, UIA health, process integrity level, and UIPI-blocked elevated windows (`application/json`).
+  - `desktop://telemetry` — Session latency percentiles (`p50_ms`, `p95_ms`, `max_ms`, `mean_ms`) and recent records (`application/json`).
   - `desktop://sysinfo` — CPU cores, RAM load, uptime, and battery status (`application/json`).
   - `desktop://monitors` — Monitors, DPI scale factors, and taskbar-aware `work_area` bounds (`application/json`).
   - `desktop://clipboard` — Current text in the Windows clipboard (`text/plain`).
@@ -203,11 +207,15 @@ Control existing user browser sessions (Chrome, Edge, Brave, Firefox) natively v
 Every subcommand prints a structured JSON object to `stdout`.
 
 ```sh
-# Agent Perception, Step, REPL & MCP Server
+# Agent Perception, Diagnostics, Telemetry, Step, REPL & MCP Server
+cu doctor
+cu focused-edit [--insert "text"]
+cu reveal "C:\path\to\file.png"
+cu telemetry [--recent 20]
 cu observe [--compact] [--hwnd N] [--title "..."]
 cu step '{"action":"click_mark","mark_id":3}'
 cu repl
-cu mcp [--sync]
+cu mcp [--sync] [--timings path.jsonl] [--timings-text]
 
 # Display, Screenshots & Pixel Telemetry
 cu screen-size

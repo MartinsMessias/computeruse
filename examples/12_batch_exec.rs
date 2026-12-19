@@ -14,7 +14,10 @@ fn main() -> computeruse::Result<()> {
     println!("  [1] Screen resolution: {}x{}", w, h);
 
     // Step 2: Sample pixel at center
-    let center = Point { x: (w / 2) as i32, y: (h / 2) as i32 };
+    let center = Point {
+        x: (w / 2) as i32,
+        y: (h / 2) as i32,
+    };
     let (r, g, b) = ComputerUse::get_pixel(center)?;
     println!("  [2] Center pixel color: #{:02x}{:02x}{:02x}", r, g, b);
 
@@ -36,7 +39,10 @@ fn main() -> computeruse::Result<()> {
 
     // Step 6: Restore cursor
     ComputerUse::set_cursor_position(initial_pos)?;
-    println!("  [6] Cursor restored to ({}, {})", initial_pos.x, initial_pos.y);
+    println!(
+        "  [6] Cursor restored to ({}, {})",
+        initial_pos.x, initial_pos.y
+    );
 
     println!("\nBatch workflow finished 100% OK!");
     Ok(())

@@ -1,23 +1,23 @@
-use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use crate::agent::AgentEnvironment;
-use crate::clipboard;
-use crate::error::Result;
-use crate::mouse;
-use crate::keyboard;
-use crate::screen;
-use crate::system;
-use crate::types::{MouseButton, Point, Rect};
-use crate::window;
-use crate::launch;
-use crate::process;
-use crate::uia;
 use crate::audio;
 use crate::browser;
 use crate::canvas::DynamicCanvas;
+use crate::clipboard;
+use crate::error::Result;
+use crate::keyboard;
+use crate::launch;
+use crate::mouse;
+use crate::process;
+use crate::screen;
+use crate::system;
+use crate::types::{MouseButton, Point, Rect};
+use crate::uia;
+use crate::window;
 use crate::ComputerUse;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 
 #[derive(Debug, Deserialize)]
 struct JsonRpcRequest {
@@ -75,7 +75,10 @@ pub fn sync_all_mcp_schemas() -> Result<usize> {
             "parameters": t.get("inputSchema").unwrap_or(&Value::Null)
         });
 
-        let _ = std::fs::write(schema_file, serde_json::to_string(&content).unwrap_or_default());
+        let _ = std::fs::write(
+            schema_file,
+            serde_json::to_string(&content).unwrap_or_default(),
+        );
     }
 
     // Prune stale .json schema files from previous versions
@@ -117,8 +120,11 @@ Native Windows Computer Use & Browser Use MCP Server for Autonomous Agents (66 T
 }
 
 pub fn run_mcp_server() -> Result<()> {
-    eprintln!("[computeruse-mcp] Starting MCP Server over stdio (PID: {})...", std::process::id());
-    
+    eprintln!(
+        "[computeruse-mcp] Starting MCP Server over stdio (PID: {})...",
+        std::process::id()
+    );
+
     // Auto-sync tool schemas on startup
     if let Ok(n) = sync_all_mcp_schemas() {
         eprintln!("[computeruse-mcp] Auto-synced {} tool schemas to disk.", n);
@@ -225,7 +231,7 @@ fn handle_initialize(id: Value) -> JsonRpcResponse {
             },
             "serverInfo": {
                 "name": "computeruse",
-                "version": "0.3.0"
+                "version": env!("CARGO_PKG_VERSION")
             }
         })),
         error: None,
@@ -291,7 +297,10 @@ fn handle_resources_read(id: Value, params: Value) -> JsonRpcResponse {
     let (text, mime_type) = match uri {
         "desktop://windows" => {
             let win = window::list_windows(true).unwrap_or_default();
-            (serde_json::to_string(&win).unwrap_or_default(), "application/json")
+            (
+                serde_json::to_string(&win).unwrap_or_default(),
+                "application/json",
+            )
         }
         "desktop://sysinfo" => {
             let sys = system::get_system_info().unwrap_or(crate::types::SystemInfo {
@@ -304,11 +313,17 @@ fn handle_resources_read(id: Value, params: Value) -> JsonRpcResponse {
                 battery_percent: None,
                 is_charging: None,
             });
-            (serde_json::to_string(&sys).unwrap_or_default(), "application/json")
+            (
+                serde_json::to_string(&sys).unwrap_or_default(),
+                "application/json",
+            )
         }
         "desktop://monitors" => {
             let mons = screen::list_monitors().unwrap_or_default();
-            (serde_json::to_string(&mons).unwrap_or_default(), "application/json")
+            (
+                serde_json::to_string(&mons).unwrap_or_default(),
+                "application/json",
+            )
         }
         "desktop://clipboard" => {
             let clip = clipboard::get_text().unwrap_or_default();
@@ -322,11 +337,17 @@ fn handle_resources_read(id: Value, params: Value) -> JsonRpcResponse {
         }
         "desktop://diagnostics" => {
             let rep = crate::diagnostics::run_diagnostics();
-            (serde_json::to_string(&rep).unwrap_or_default(), "application/json")
+            (
+                serde_json::to_string(&rep).unwrap_or_default(),
+                "application/json",
+            )
         }
         "desktop://telemetry" => {
             let sum = crate::telemetry::global_telemetry().summary(25);
-            (serde_json::to_string(&sum).unwrap_or_default(), "application/json")
+            (
+                serde_json::to_string(&sum).unwrap_or_default(),
+                "application/json",
+            )
         }
         other => {
             return JsonRpcResponse {
@@ -1252,1278 +1273,2027 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
 
     let result: std::result::Result<Value, String> = (|| -> std::result::Result<Value, String> {
         match name {
-        "cu_observe" => {
-            let verbose = args.get("verbose").and_then(|v| v.as_bool()).unwrap_or(false);
-            let target_hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize);
-            let target_title = args.get("title").and_then(|v| v.as_str());
-            match env.observe_target(target_hwnd, target_title) {
-                Ok(obs) => {
-                    // Fast O(N) canvas detection from already-captured marks (avoids redundant 2nd full-tree UIA walk)
-                    let canvas_info = if obs.window_rect.width >= 200 && obs.window_rect.height >= 200 {
-                        let canvas_el = obs.marks.iter().find(|m| {
-                            (m.automation_id.eq_ignore_ascii_case("image") || m.name.to_lowercase().contains("canvas"))
-                                && m.rect.width > 200
-                                && m.rect.height > 200
-                        });
-                        let c = if let Some(el) = canvas_el {
-                            DynamicCanvas::new(el.rect)
+            "cu_observe" => {
+                let verbose = args
+                    .get("verbose")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let target_hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize);
+                let target_title = args.get("title").and_then(|v| v.as_str());
+                match env.observe_target(target_hwnd, target_title) {
+                    Ok(obs) => {
+                        // Fast O(N) canvas detection from already-captured marks (avoids redundant 2nd full-tree UIA walk)
+                        let canvas_info = if obs.window_rect.width >= 200
+                            && obs.window_rect.height >= 200
+                        {
+                            let canvas_el = obs.marks.iter().find(|m| {
+                                (m.automation_id.eq_ignore_ascii_case("image")
+                                    || m.name.to_lowercase().contains("canvas"))
+                                    && m.rect.width > 200
+                                    && m.rect.height > 200
+                            });
+                            let c = if let Some(el) = canvas_el {
+                                DynamicCanvas::new(el.rect)
+                            } else {
+                                let r = obs.window_rect;
+                                let ribbon_offset = (r.height as f64 * 0.18).min(180.0) as u32;
+                                DynamicCanvas::new(Rect {
+                                    x: r.x + 20,
+                                    y: r.y + ribbon_offset as i32,
+                                    width: r.width.saturating_sub(40).max(100),
+                                    height: r.height.saturating_sub(ribbon_offset + 30).max(100),
+                                })
+                            };
+                            Some(json!({
+                                "origin": [c.origin_x, c.origin_y],
+                                "width": c.width,
+                                "height": c.height,
+                                "aspect_ratio": c.aspect_ratio
+                            }))
                         } else {
-                            let r = obs.window_rect;
-                            let ribbon_offset = (r.height as f64 * 0.18).min(180.0) as u32;
-                            DynamicCanvas::new(Rect {
-                                x: r.x + 20,
-                                y: r.y + ribbon_offset as i32,
-                                width: r.width.saturating_sub(40).max(100),
-                                height: r.height.saturating_sub(ribbon_offset + 30).max(100),
-                            })
+                            None
                         };
-                        Some(json!({
-                            "origin": [c.origin_x, c.origin_y],
-                            "width": c.width,
-                            "height": c.height,
-                            "aspect_ratio": c.aspect_ratio
-                        }))
-                    } else {
-                        None
-                    };
-                    let mut resp = json!({
-                        "window": {
-                            "title": obs.window_title,
-                            "hwnd": obs.window_hwnd,
-                            "bounds": obs.window_rect,
-                            "is_maximized": obs.is_maximized
-                        },
-                        "canvas": canvas_info,
-                        "cursor": obs.cursor_pos,
-                        "clipboard_preview": obs.clipboard_preview,
-                        "interactive_targets_count": obs.marks.len(),
-                        "prompt_summary": obs.compact_prompt
-                    });
-                    if verbose {
-                        resp["marks"] = json!(obs.marks);
+                        let mut resp = json!({
+                            "window": {
+                                "title": obs.window_title,
+                                "hwnd": obs.window_hwnd,
+                                "bounds": obs.window_rect,
+                                "is_maximized": obs.is_maximized
+                            },
+                            "canvas": canvas_info,
+                            "cursor": obs.cursor_pos,
+                            "clipboard_preview": obs.clipboard_preview,
+                            "interactive_targets_count": obs.marks.len(),
+                            "prompt_summary": obs.compact_prompt
+                        });
+                        if verbose {
+                            resp["marks"] = json!(obs.marks);
+                        }
+                        Ok(resp)
                     }
-                    Ok(resp)
-                },
-                Err(e) => Err(e.to_string()),
+                    Err(e) => Err(e.to_string()),
+                }
             }
-        },
 
-        "cu_find_element" => {
-            let query = args.get("query").and_then(|v| v.as_str()).ok_or("Missing 'query' argument")?;
-            let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
-            let elements = uia::find_by_name(query).map_err(|e| e.to_string())?;
-            let truncated: Vec<_> = elements.into_iter().take(limit).collect();
-            Ok(json!({ "count": truncated.len(), "elements": truncated }))
-        },
-
-        "cu_click_mark" => {
-            let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            });
-            match env.step(crate::AgentAction::ClickMark { mark_id, modifiers }) {
-                Ok(res) => Ok(json!({
-                    "success": res.success,
-                    "message": res.message,
-                    "active_window": res.observation.window_title,
-                    "ui_delta": res.delta.summary
-                })),
-                Err(e) => Err(e.to_string()),
+            "cu_find_element" => {
+                let query = args
+                    .get("query")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing 'query' argument")?;
+                let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+                let elements = uia::find_by_name(query).map_err(|e| e.to_string())?;
+                let truncated: Vec<_> = elements.into_iter().take(limit).collect();
+                Ok(json!({ "count": truncated.len(), "elements": truncated }))
             }
-        }
 
-        "cu_click_name" => {
-            let el_name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match env.step(crate::AgentAction::ClickName { name: el_name }) {
-                Ok(res) => Ok(json!({
-                    "success": res.success,
-                    "message": res.message,
-                    "active_window": res.observation.window_title,
-                    "ui_delta": res.delta.summary
-                })),
-                Err(e) => Err(e.to_string()),
+            "cu_click_mark" => {
+                let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
+                    arr.iter()
+                        .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                        .collect()
+                });
+                match env.step(crate::AgentAction::ClickMark { mark_id, modifiers }) {
+                    Ok(res) => Ok(json!({
+                        "success": res.success,
+                        "message": res.message,
+                        "active_window": res.observation.window_title,
+                        "ui_delta": res.delta.summary
+                    })),
+                    Err(e) => Err(e.to_string()),
+                }
             }
-        }
 
-        "cu_click_rel" => {
-            let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(0.5);
-            let y = args.get("y").and_then(|v| v.as_f64()).unwrap_or(0.5);
-            let btn_str = args.get("button").and_then(|v| v.as_str()).unwrap_or("left");
-            let button = match btn_str {
-                "right" => Some(MouseButton::Right),
-                "middle" => Some(MouseButton::Middle),
-                _ => Some(MouseButton::Left),
-            };
-            let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            });
-            match env.step(crate::AgentAction::ClickRel { x, y, button, modifiers }) {
-                Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
-                Err(e) => Err(e.to_string()),
+            "cu_click_name" => {
+                let el_name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                match env.step(crate::AgentAction::ClickName { name: el_name }) {
+                    Ok(res) => Ok(json!({
+                        "success": res.success,
+                        "message": res.message,
+                        "active_window": res.observation.window_title,
+                        "ui_delta": res.delta.summary
+                    })),
+                    Err(e) => Err(e.to_string()),
+                }
             }
-        }
 
-        "cu_click_coords" => {
-            let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let btn_str = args.get("button").and_then(|v| v.as_str()).unwrap_or("left");
-            let button = match btn_str {
-                "right" => MouseButton::Right,
-                "middle" => MouseButton::Middle,
-                _ => MouseButton::Left,
-            };
-            let modifiers: Vec<String> = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            }).unwrap_or_default();
-            match mouse::click_modified(button, Some(Point { x, y }), &modifiers) {
-                Ok(_) => Ok(json!({ "success": true, "x": x, "y": y })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_double_click" => {
-            if let Some(mark_id) = args.get("mark_id").and_then(|v| v.as_u64()) {
-                match env.step(crate::AgentAction::DoubleClickMark { mark_id: mark_id as usize }) {
+            "cu_click_rel" => {
+                let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(0.5);
+                let y = args.get("y").and_then(|v| v.as_f64()).unwrap_or(0.5);
+                let btn_str = args
+                    .get("button")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("left");
+                let button = match btn_str {
+                    "right" => Some(MouseButton::Right),
+                    "middle" => Some(MouseButton::Middle),
+                    _ => Some(MouseButton::Left),
+                };
+                let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
+                    arr.iter()
+                        .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                        .collect()
+                });
+                match env.step(crate::AgentAction::ClickRel {
+                    x,
+                    y,
+                    button,
+                    modifiers,
+                }) {
                     Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
                     Err(e) => Err(e.to_string()),
                 }
-            } else {
-                let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
-                let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
-                let pt = if let (Some(x), Some(y)) = (x, y) { Some(Point { x, y }) } else { None };
-                match mouse::double_click(MouseButton::Left, pt) {
-                    Ok(_) => Ok(json!({ "success": true })),
+            }
+
+            "cu_click_coords" => {
+                let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let btn_str = args
+                    .get("button")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("left");
+                let button = match btn_str {
+                    "right" => MouseButton::Right,
+                    "middle" => MouseButton::Middle,
+                    _ => MouseButton::Left,
+                };
+                let modifiers: Vec<String> = args
+                    .get("modifiers")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                match mouse::click_modified(button, Some(Point { x, y }), &modifiers) {
+                    Ok(_) => Ok(json!({ "success": true, "x": x, "y": y })),
                     Err(e) => Err(e.to_string()),
                 }
             }
-        }
 
-        "cu_triple_click" => {
-            let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).map(|v| v as usize);
-            let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
-            let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
-            match env.step(crate::AgentAction::TripleClick { mark_id, x, y }) {
-                Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
-                Err(e) => Err(e.to_string()),
+            "cu_double_click" => {
+                if let Some(mark_id) = args.get("mark_id").and_then(|v| v.as_u64()) {
+                    match env.step(crate::AgentAction::DoubleClickMark {
+                        mark_id: mark_id as usize,
+                    }) {
+                        Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
+                        Err(e) => Err(e.to_string()),
+                    }
+                } else {
+                    let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
+                    let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
+                    let pt = if let (Some(x), Some(y)) = (x, y) {
+                        Some(Point { x, y })
+                    } else {
+                        None
+                    };
+                    match mouse::double_click(MouseButton::Left, pt) {
+                        Ok(_) => Ok(json!({ "success": true })),
+                        Err(e) => Err(e.to_string()),
+                    }
+                }
             }
-        }
 
-        "cu_long_click" => {
-            let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
-            let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
-            let pt = if let (Some(x), Some(y)) = (x, y) { Some(Point { x, y }) } else { None };
-            let btn_str = args.get("button").and_then(|v| v.as_str()).unwrap_or("left");
-            let button = match btn_str {
-                "right" => MouseButton::Right,
-                "middle" => MouseButton::Middle,
-                _ => MouseButton::Left,
-            };
-            let duration_ms = args.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(500);
-            match mouse::long_click(button, pt, duration_ms) {
-                Ok(_) => Ok(json!({ "success": true, "duration_ms": duration_ms })),
-                Err(e) => Err(e.to_string()),
+            "cu_triple_click" => {
+                let mark_id = args
+                    .get("mark_id")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as usize);
+                let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
+                match env.step(crate::AgentAction::TripleClick { mark_id, x, y }) {
+                    Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
+                    Err(e) => Err(e.to_string()),
+                }
             }
-        }
 
-        "cu_drag_mark_to_mark" => {
-            let from_mark = args.get("from_mark").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let to_mark = args.get("to_mark").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            });
-            match env.step(crate::AgentAction::DragMarkToMark { from_mark, to_mark, modifiers }) {
-                Ok(res) => Ok(json!({
-                    "success": res.success,
-                    "message": res.message,
-                    "active_window": res.observation.window_title,
-                    "ui_delta": res.delta.summary
-                })),
-                Err(e) => Err(e.to_string()),
+            "cu_long_click" => {
+                let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let pt = if let (Some(x), Some(y)) = (x, y) {
+                    Some(Point { x, y })
+                } else {
+                    None
+                };
+                let btn_str = args
+                    .get("button")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("left");
+                let button = match btn_str {
+                    "right" => MouseButton::Right,
+                    "middle" => MouseButton::Middle,
+                    _ => MouseButton::Left,
+                };
+                let duration_ms = args
+                    .get("duration_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(500);
+                match mouse::long_click(button, pt, duration_ms) {
+                    Ok(_) => Ok(json!({ "success": true, "duration_ms": duration_ms })),
+                    Err(e) => Err(e.to_string()),
+                }
             }
-        }
 
-        "cu_copy_selection" => {
-            let selected = keyboard::copy_selection().map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "selected_text": selected, "length": selected.len() }))
-        }
-
-        "cu_clipboard_set_image" => {
-            let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(200).max(1) as u32;
-            let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(200).max(1) as u32;
-            clipboard::set_image_from_region(Rect { x, y, width, height }).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "copied_region": { "x": x, "y": y, "width": width, "height": height } }))
-        }
-
-        "cu_right_click_mark" => {
-            let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            match env.step(crate::AgentAction::RightClickMark { mark_id }) {
-                Ok(res) => Ok(json!({
-                    "success": res.success,
-                    "message": res.message,
-                    "active_window": res.observation.window_title,
-                    "ui_delta": res.delta.summary
-                })),
-                Err(e) => Err(e.to_string()),
+            "cu_drag_mark_to_mark" => {
+                let from_mark =
+                    args.get("from_mark").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let to_mark = args.get("to_mark").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
+                    arr.iter()
+                        .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                        .collect()
+                });
+                match env.step(crate::AgentAction::DragMarkToMark {
+                    from_mark,
+                    to_mark,
+                    modifiers,
+                }) {
+                    Ok(res) => Ok(json!({
+                        "success": res.success,
+                        "message": res.message,
+                        "active_window": res.observation.window_title,
+                        "ui_delta": res.delta.summary
+                    })),
+                    Err(e) => Err(e.to_string()),
+                }
             }
-        }
 
-        "cu_hover_mark" => {
-            let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            match env.step(crate::AgentAction::HoverMark { mark_id }) {
-                Ok(res) => Ok(json!({
-                    "success": res.success,
-                    "message": res.message,
-                    "active_window": res.observation.window_title,
-                    "ui_delta": res.delta.summary
-                })),
-                Err(e) => Err(e.to_string()),
+            "cu_copy_selection" => {
+                let selected = keyboard::copy_selection().map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "selected_text": selected, "length": selected.len() }))
             }
-        }
 
-        "cu_fill_mark" => {
-            let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let clear = args.get("clear").and_then(|v| v.as_bool());
-            let submit = args.get("submit").and_then(|v| v.as_bool());
-            match env.step(crate::AgentAction::FillMark { mark_id, text, clear, submit }) {
-                Ok(res) => Ok(json!({
-                    "success": res.success,
-                    "message": res.message,
-                    "active_window": res.observation.window_title,
-                    "ui_delta": res.delta.summary,
-                    "prompt_summary": res.observation.compact_prompt
-                })),
-                Err(e) => Err(e.to_string()),
+            "cu_clipboard_set_image" => {
+                let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let width = args
+                    .get("width")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(200)
+                    .max(1) as u32;
+                let height = args
+                    .get("height")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(200)
+                    .max(1) as u32;
+                clipboard::set_image_from_region(Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+                .map_err(|e| e.to_string())?;
+                Ok(
+                    json!({ "success": true, "copied_region": { "x": x, "y": y, "width": width, "height": height } }),
+                )
             }
-        }
 
-        "cu_wait_for_text" => {
-            let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let timeout_ms = args.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(3000);
-            let (obs, elapsed) = env.wait_for_text(&text, timeout_ms).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "found": true,
-                "text": text,
-                "elapsed_ms": elapsed,
-                "active_window": obs.window_title,
-                "prompt_summary": obs.compact_prompt
-            }))
-        }
+            "cu_right_click_mark" => {
+                let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                match env.step(crate::AgentAction::RightClickMark { mark_id }) {
+                    Ok(res) => Ok(json!({
+                        "success": res.success,
+                        "message": res.message,
+                        "active_window": res.observation.window_title,
+                        "ui_delta": res.delta.summary
+                    })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
 
-        "cu_type" => {
-            let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let use_paste = args.get("paste").and_then(|v| v.as_bool()).unwrap_or(false);
-            if use_paste {
-                keyboard::paste_text(&text).map_err(|e| e.to_string())?;
-                Ok(json!({ "success": true, "message": format!("Pasted {} chars via clipboard", text.len()) }))
-            } else {
-                match env.step_fast(crate::AgentAction::TypeText { text }) {
+            "cu_hover_mark" => {
+                let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                match env.step(crate::AgentAction::HoverMark { mark_id }) {
+                    Ok(res) => Ok(json!({
+                        "success": res.success,
+                        "message": res.message,
+                        "active_window": res.observation.window_title,
+                        "ui_delta": res.delta.summary
+                    })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_fill_mark" => {
+                let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let text = args
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let clear = args.get("clear").and_then(|v| v.as_bool());
+                let submit = args.get("submit").and_then(|v| v.as_bool());
+                match env.step(crate::AgentAction::FillMark {
+                    mark_id,
+                    text,
+                    clear,
+                    submit,
+                }) {
+                    Ok(res) => Ok(json!({
+                        "success": res.success,
+                        "message": res.message,
+                        "active_window": res.observation.window_title,
+                        "ui_delta": res.delta.summary,
+                        "prompt_summary": res.observation.compact_prompt
+                    })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_wait_for_text" => {
+                let text = args
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let timeout_ms = args
+                    .get("timeout_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(3000);
+                let (obs, elapsed) = env
+                    .wait_for_text(&text, timeout_ms)
+                    .map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "found": true,
+                    "text": text,
+                    "elapsed_ms": elapsed,
+                    "active_window": obs.window_title,
+                    "prompt_summary": obs.compact_prompt
+                }))
+            }
+
+            "cu_type" => {
+                let text = args
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let use_paste = args.get("paste").and_then(|v| v.as_bool()).unwrap_or(false);
+                if use_paste {
+                    keyboard::paste_text(&text).map_err(|e| e.to_string())?;
+                    Ok(
+                        json!({ "success": true, "message": format!("Pasted {} chars via clipboard", text.len()) }),
+                    )
+                } else {
+                    match env.step_fast(crate::AgentAction::TypeText { text }) {
+                        Ok(msg) => Ok(json!({ "success": true, "message": msg })),
+                        Err(e) => Err(e.to_string()),
+                    }
+                }
+            }
+
+            "cu_key" => {
+                let key = args
+                    .get("key")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                match env.step_fast(crate::AgentAction::KeyPress { key }) {
                     Ok(msg) => Ok(json!({ "success": true, "message": msg })),
                     Err(e) => Err(e.to_string()),
                 }
             }
-        }
 
-        "cu_key" => {
-            let key = args.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match env.step_fast(crate::AgentAction::KeyPress { key }) {
-                Ok(msg) => Ok(json!({ "success": true, "message": msg })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_hotkey" => {
-            let combo = args.get("combo").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match env.step_fast(crate::AgentAction::HotkeyStr { combo }) {
-                Ok(msg) => Ok(json!({ "success": true, "message": msg })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_scroll" => {
-            let amount = args.get("amount").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let horizontal = args.get("horizontal").and_then(|v| v.as_bool());
-            let mark_id = args.get("mark_id").and_then(|v| v.as_u64()).map(|v| v as usize);
-            let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
-            let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
-            let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            });
-            match env.step_fast(crate::AgentAction::Scroll { amount, horizontal, mark_id, x, y, modifiers }) {
-                Ok(msg) => Ok(json!({ "success": true, "message": msg })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_move" => {
-            if let (Some(dx), Some(dy)) = (args.get("dx").and_then(|v| v.as_i64()), args.get("dy").and_then(|v| v.as_i64())) {
-                match mouse::move_relative(dx as i32, dy as i32) {
-                    Ok(pt) => Ok(json!({ "success": true, "x": pt.x, "y": pt.y })),
+            "cu_hotkey" => {
+                let combo = args
+                    .get("combo")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                match env.step_fast(crate::AgentAction::HotkeyStr { combo }) {
+                    Ok(msg) => Ok(json!({ "success": true, "message": msg })),
                     Err(e) => Err(e.to_string()),
                 }
-            } else {
-                let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                if let Some(smooth_ms) = args.get("smooth_ms").and_then(|v| v.as_u64()) {
-                    match mouse::move_smooth(Point { x, y }, smooth_ms) {
-                        Ok(_) => Ok(json!({ "success": true, "x": x, "y": y, "smooth_ms": smooth_ms })),
+            }
+
+            "cu_scroll" => {
+                let amount = args.get("amount").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let horizontal = args.get("horizontal").and_then(|v| v.as_bool());
+                let mark_id = args
+                    .get("mark_id")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as usize);
+                let x = args.get("x").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let y = args.get("y").and_then(|v| v.as_i64()).map(|v| v as i32);
+                let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
+                    arr.iter()
+                        .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                        .collect()
+                });
+                match env.step_fast(crate::AgentAction::Scroll {
+                    amount,
+                    horizontal,
+                    mark_id,
+                    x,
+                    y,
+                    modifiers,
+                }) {
+                    Ok(msg) => Ok(json!({ "success": true, "message": msg })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_move" => {
+                if let (Some(dx), Some(dy)) = (
+                    args.get("dx").and_then(|v| v.as_i64()),
+                    args.get("dy").and_then(|v| v.as_i64()),
+                ) {
+                    match mouse::move_relative(dx as i32, dy as i32) {
+                        Ok(pt) => Ok(json!({ "success": true, "x": pt.x, "y": pt.y })),
                         Err(e) => Err(e.to_string()),
                     }
                 } else {
-                    match mouse::move_to(Point { x, y }) {
-                        Ok(_) => Ok(json!({ "success": true, "x": x, "y": y })),
-                        Err(e) => Err(e.to_string()),
-                    }
-                }
-            }
-        }
-
-        "cu_drag" => {
-            let from_x = args.get("from_x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let from_y = args.get("from_y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let to_x = args.get("to_x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let to_y = args.get("to_y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let modifiers: Vec<String> = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            }).unwrap_or_default();
-            match mouse::drag_modified(Point { x: from_x, y: from_y }, Point { x: to_x, y: to_y }, MouseButton::Left, &modifiers) {
-                Ok(_) => Ok(json!({ "success": true, "from": [from_x, from_y], "to": [to_x, to_y] })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_drag_rel" => {
-            let from_x = args.get("from_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let from_y = args.get("from_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let to_x = args.get("to_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let to_y = args.get("to_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|k| k.as_str().map(|s| s.to_string())).collect()
-            });
-            match env.step(crate::AgentAction::DragRel { from_x, from_y, to_x, to_y, modifiers }) {
-                Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_mouse_down" => {
-            let btn_str = args.get("button").and_then(|v| v.as_str()).unwrap_or("left");
-            let button = match btn_str {
-                "right" => MouseButton::Right,
-                "middle" => MouseButton::Middle,
-                _ => MouseButton::Left,
-            };
-            match mouse::mouse_down(button) {
-                Ok(_) => Ok(json!({ "success": true, "button": btn_str })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_mouse_up" => {
-            let btn_str = args.get("button").and_then(|v| v.as_str()).unwrap_or("left");
-            let button = match btn_str {
-                "right" => MouseButton::Right,
-                "middle" => MouseButton::Middle,
-                _ => MouseButton::Left,
-            };
-            match mouse::mouse_up(button) {
-                Ok(_) => Ok(json!({ "success": true, "button": btn_str })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_canvas_draw" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize)
-                .unwrap_or_else(|| {
-                    if let Some(som) = env.last_som() {
-                        som.hwnd
-                    } else if let Ok(win) = window::foreground_window() {
-                        win.hwnd
+                    let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                    let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                    if let Some(smooth_ms) = args.get("smooth_ms").and_then(|v| v.as_u64()) {
+                        match mouse::move_smooth(Point { x, y }, smooth_ms) {
+                            Ok(_) => Ok(
+                                json!({ "success": true, "x": x, "y": y, "smooth_ms": smooth_ms }),
+                            ),
+                            Err(e) => Err(e.to_string()),
+                        }
                     } else {
-                        0
+                        match mouse::move_to(Point { x, y }) {
+                            Ok(_) => Ok(json!({ "success": true, "x": x, "y": y })),
+                            Err(e) => Err(e.to_string()),
+                        }
                     }
-                });
-
-            if hwnd == 0 {
-                Err("No active window to draw on".to_string())
-            } else {
-                // Ensure window is in focus
-                let _ = window::focus_window(hwnd);
-                std::thread::sleep(std::time::Duration::from_millis(120));
-
-                // Auto-observe target window if last_som is missing or belongs to another window
-                if env.last_som().map(|s| s.hwnd) != Some(hwnd) {
-                    let _ = env.observe_target(Some(hwnd), None);
                 }
+            }
 
-                // Select tool if requested, or auto-select Pencil in Paint if no tool specified
-                if let Some(tool_name) = args.get("tool").and_then(|v| v.as_str()) {
-                    if let Some(som) = env.last_som() {
-                        if let Some(el) = som.find_by_name(tool_name) {
+            "cu_drag" => {
+                let from_x = args.get("from_x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let from_y = args.get("from_y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let to_x = args.get("to_x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let to_y = args.get("to_y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let modifiers: Vec<String> = args
+                    .get("modifiers")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                match mouse::drag_modified(
+                    Point {
+                        x: from_x,
+                        y: from_y,
+                    },
+                    Point { x: to_x, y: to_y },
+                    MouseButton::Left,
+                    &modifiers,
+                ) {
+                    Ok(_) => {
+                        Ok(json!({ "success": true, "from": [from_x, from_y], "to": [to_x, to_y] }))
+                    }
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_drag_rel" => {
+                let from_x = args.get("from_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let from_y = args.get("from_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let to_x = args.get("to_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let to_y = args.get("to_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let modifiers = args.get("modifiers").and_then(|v| v.as_array()).map(|arr| {
+                    arr.iter()
+                        .filter_map(|k| k.as_str().map(|s| s.to_string()))
+                        .collect()
+                });
+                match env.step(crate::AgentAction::DragRel {
+                    from_x,
+                    from_y,
+                    to_x,
+                    to_y,
+                    modifiers,
+                }) {
+                    Ok(res) => Ok(json!({ "success": res.success, "message": res.message })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_mouse_down" => {
+                let btn_str = args
+                    .get("button")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("left");
+                let button = match btn_str {
+                    "right" => MouseButton::Right,
+                    "middle" => MouseButton::Middle,
+                    _ => MouseButton::Left,
+                };
+                match mouse::mouse_down(button) {
+                    Ok(_) => Ok(json!({ "success": true, "button": btn_str })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_mouse_up" => {
+                let btn_str = args
+                    .get("button")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("left");
+                let button = match btn_str {
+                    "right" => MouseButton::Right,
+                    "middle" => MouseButton::Middle,
+                    _ => MouseButton::Left,
+                };
+                match mouse::mouse_up(button) {
+                    Ok(_) => Ok(json!({ "success": true, "button": btn_str })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_canvas_draw" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize)
+                    .unwrap_or_else(|| {
+                        if let Some(som) = env.last_som() {
+                            som.hwnd
+                        } else if let Ok(win) = window::foreground_window() {
+                            win.hwnd
+                        } else {
+                            0
+                        }
+                    });
+
+                if hwnd == 0 {
+                    Err("No active window to draw on".to_string())
+                } else {
+                    // Ensure window is in focus
+                    let _ = window::focus_window(hwnd);
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+
+                    // Auto-observe target window if last_som is missing or belongs to another window
+                    if env.last_som().map(|s| s.hwnd) != Some(hwnd) {
+                        let _ = env.observe_target(Some(hwnd), None);
+                    }
+
+                    // Select tool if requested, or auto-select Pencil in Paint if no tool specified
+                    if let Some(tool_name) = args.get("tool").and_then(|v| v.as_str()) {
+                        if let Some(som) = env.last_som() {
+                            if let Some(el) = som.find_by_name(tool_name) {
+                                let _ = mouse::click(MouseButton::Left, Some(el.center));
+                                std::thread::sleep(std::time::Duration::from_millis(80));
+                            }
+                        }
+                    } else if let Some(som) = env.last_som() {
+                        if let Some(el) = som.elements.iter().find(|e| {
+                            e.automation_id == "PencilTool"
+                                || (e.name == "Pencil" && e.control_type == "Button")
+                        }) {
                             let _ = mouse::click(MouseButton::Left, Some(el.center));
                             std::thread::sleep(std::time::Duration::from_millis(80));
                         }
                     }
-                } else if let Some(som) = env.last_som() {
-                    if let Some(el) = som.elements.iter().find(|e| e.automation_id == "PencilTool" || (e.name == "Pencil" && e.control_type == "Button")) {
+
+                    // Select color if requested
+                    if let Some(color_name) = args
+                        .get("color")
+                        .or_else(|| args.get("color_name"))
+                        .and_then(|v| v.as_str())
+                    {
+                        if let Some(som) = env.last_som() {
+                            if let Some(el) = som.find_by_name(color_name) {
+                                let _ = mouse::click(MouseButton::Left, Some(el.center));
+                                std::thread::sleep(std::time::Duration::from_millis(80));
+                            }
+                        }
+                    }
+
+                    // Detect Canvas surface
+                    match DynamicCanvas::find_in_window(hwnd) {
+                        Err(e) => Err(format!(
+                            "Could not detect canvas in window HWND {}: {}",
+                            hwnd, e
+                        )),
+                        Ok(canvas) => {
+                            let mut drawn_count = 0;
+                            if let Some(cmds) = args
+                                .get("commands")
+                                .or_else(|| args.get("shapes"))
+                                .and_then(|v| v.as_array())
+                            {
+                                for cmd in cmds {
+                                    let cmd_type = cmd
+                                        .get("type")
+                                        .or_else(|| cmd.get("action"))
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("");
+
+                                    // On-the-fly color change (accepts "color" or "color_name")
+                                    if let Some(col) = cmd
+                                        .get("color")
+                                        .or_else(|| cmd.get("color_name"))
+                                        .and_then(|v| v.as_str())
+                                    {
+                                        if let Some(som) = env.last_som() {
+                                            if let Some(el) = som.find_by_name(col) {
+                                                let _ = mouse::click(
+                                                    MouseButton::Left,
+                                                    Some(el.center),
+                                                );
+                                                std::thread::sleep(
+                                                    std::time::Duration::from_millis(90),
+                                                );
+                                            }
+                                        }
+                                    }
+
+                                    match cmd_type {
+                                        "fill" => {
+                                            let fx = cmd
+                                                .get("x")
+                                                .or_else(|| cmd.get("cx"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let fy = cmd
+                                                .get("y")
+                                                .or_else(|| cmd.get("cy"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            if let Some(som) = env.last_som() {
+                                                if let Some(fill_el) = som.find_by_name("Fill") {
+                                                    let _ = mouse::click(
+                                                        MouseButton::Left,
+                                                        Some(fill_el.center),
+                                                    );
+                                                    std::thread::sleep(
+                                                        std::time::Duration::from_millis(80),
+                                                    );
+                                                }
+                                                let pt = canvas.pt(fx, fy);
+                                                // First click transfers focus from WinUI 3 Ribbon to Canvas; second click (+8px outside SM_CXDOUBLECLK) pours the Fill bucket
+                                                let _ = mouse::click(MouseButton::Left, Some(pt));
+                                                std::thread::sleep(
+                                                    std::time::Duration::from_millis(55),
+                                                );
+                                                let _ = mouse::click(
+                                                    MouseButton::Left,
+                                                    Some(Point {
+                                                        x: pt.x + 8,
+                                                        y: pt.y,
+                                                    }),
+                                                );
+                                                std::thread::sleep(
+                                                    std::time::Duration::from_millis(80),
+                                                );
+                                                if let Some(pencil_el) = som.find_by_name("Pencil")
+                                                {
+                                                    let _ = mouse::click(
+                                                        MouseButton::Left,
+                                                        Some(pencil_el.center),
+                                                    );
+                                                    std::thread::sleep(
+                                                        std::time::Duration::from_millis(80),
+                                                    );
+                                                }
+                                            }
+                                            drawn_count += 1;
+                                        }
+                                        "crescent" | "moon" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let radius = cmd
+                                                .get("radius")
+                                                .or_else(|| cmd.get("r"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.32);
+                                            let thickness = cmd
+                                                .get("thickness")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.45);
+                                            let rot = cmd
+                                                .get("rot")
+                                                .or_else(|| cmd.get("rotation"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(-0.35);
+                                            let _ = canvas
+                                                .stroke_crescent(cx, cy, radius, thickness, rot);
+                                            drawn_count += 1;
+                                        }
+                                        "arc" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let radius = cmd
+                                                .get("radius")
+                                                .or_else(|| cmd.get("r"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.25);
+                                            let start_rad = cmd
+                                                .get("start_rad")
+                                                .or_else(|| cmd.get("start"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0);
+                                            let end_rad = cmd
+                                                .get("end_rad")
+                                                .or_else(|| cmd.get("end"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(std::f64::consts::PI);
+                                            let steps = cmd
+                                                .get("steps")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(36)
+                                                as usize;
+                                            let _ = canvas.stroke_arc(
+                                                cx, cy, radius, start_rad, end_rad, steps,
+                                            );
+                                            drawn_count += 1;
+                                        }
+                                        "polyline" => {
+                                            if let Some(pts_arr) =
+                                                cmd.get("points").and_then(|v| v.as_array())
+                                            {
+                                                let pts: Vec<(f64, f64)> = pts_arr
+                                                    .iter()
+                                                    .filter_map(|p| {
+                                                        if let Some(a) = p.as_array() {
+                                                            Some((
+                                                                a.first()?.as_f64()?,
+                                                                a.get(1)?.as_f64()?,
+                                                            ))
+                                                        } else if let Some(o) = p.as_object() {
+                                                            Some((
+                                                                o.get("x")?.as_f64()?,
+                                                                o.get("y")?.as_f64()?,
+                                                            ))
+                                                        } else {
+                                                            None
+                                                        }
+                                                    })
+                                                    .collect();
+                                                let _ = canvas.stroke_polyline(&pts);
+                                                drawn_count += 1;
+                                            }
+                                        }
+                                        "gear" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let outer_r = cmd
+                                                .get("outer_r")
+                                                .or_else(|| cmd.get("r_outer"))
+                                                .or_else(|| cmd.get("radius"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.3);
+                                            let inner_r = cmd
+                                                .get("inner_r")
+                                                .or_else(|| cmd.get("r_inner"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(outer_r * 0.88);
+                                            let teeth = cmd
+                                                .get("teeth")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(16)
+                                                as usize;
+                                            let rot = cmd
+                                                .get("rot")
+                                                .or_else(|| cmd.get("rot_deg"))
+                                                .or_else(|| cmd.get("rotation"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0);
+                                            let _ = canvas
+                                                .stroke_gear(cx, cy, outer_r, inner_r, teeth, rot);
+                                            drawn_count += 1;
+                                        }
+                                        "star" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let outer_r = cmd
+                                                .get("outer_r")
+                                                .or_else(|| cmd.get("r_outer"))
+                                                .or_else(|| cmd.get("radius"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.2);
+                                            let inner_r = cmd
+                                                .get("inner_r")
+                                                .or_else(|| cmd.get("r_inner"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(outer_r * 0.4);
+                                            let points = cmd
+                                                .get("points")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(5)
+                                                as usize;
+                                            let rot = cmd
+                                                .get("rot")
+                                                .or_else(|| cmd.get("rot_deg"))
+                                                .or_else(|| cmd.get("rotation"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0);
+                                            let _ = canvas
+                                                .stroke_star(cx, cy, outer_r, inner_r, points, rot);
+                                            drawn_count += 1;
+                                        }
+                                        "polygon" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let radius = cmd
+                                                .get("radius")
+                                                .or_else(|| cmd.get("r"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.25);
+                                            let sides = cmd
+                                                .get("sides")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(6)
+                                                as usize;
+                                            let rot = cmd
+                                                .get("rot")
+                                                .or_else(|| cmd.get("rot_deg"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0);
+                                            let _ =
+                                                canvas.stroke_polygon(cx, cy, radius, sides, rot);
+                                            drawn_count += 1;
+                                        }
+                                        "circle" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let radius = cmd
+                                                .get("radius")
+                                                .or_else(|| cmd.get("r"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.2);
+                                            let sides = cmd
+                                                .get("sides")
+                                                .or_else(|| cmd.get("segments"))
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(20)
+                                                as usize;
+                                            let _ =
+                                                canvas.stroke_polygon(cx, cy, radius, sides, 0.0);
+                                            drawn_count += 1;
+                                        }
+                                        "spiral" => {
+                                            let cx = cmd
+                                                .get("cx")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let cy = cmd
+                                                .get("cy")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.5);
+                                            let start_r = cmd
+                                                .get("start_r")
+                                                .or_else(|| cmd.get("r_start"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.02);
+                                            let end_r = cmd
+                                                .get("end_r")
+                                                .or_else(|| cmd.get("r_end"))
+                                                .or_else(|| cmd.get("radius"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.3);
+                                            let turns = cmd
+                                                .get("turns")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(3.0);
+                                            let steps = cmd
+                                                .get("steps")
+                                                .or_else(|| cmd.get("points"))
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(90)
+                                                as usize;
+                                            let _ = canvas.stroke_spiral(
+                                                cx, cy, start_r, end_r, turns, steps,
+                                            );
+                                            drawn_count += 1;
+                                        }
+                                        "line" => {
+                                            let x1 = cmd
+                                                .get("x1")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0);
+                                            let y1 = cmd
+                                                .get("y1")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0);
+                                            let x2 = cmd
+                                                .get("x2")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(1.0);
+                                            let y2 = cmd
+                                                .get("y2")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(1.0);
+                                            let _ = canvas.stroke_line(x1, y1, x2, y2);
+                                            drawn_count += 1;
+                                        }
+                                        "rect" => {
+                                            let x1 = cmd
+                                                .get("x1")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.1);
+                                            let y1 = cmd
+                                                .get("y1")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.1);
+                                            let x2 = cmd
+                                                .get("x2")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.9);
+                                            let y2 = cmd
+                                                .get("y2")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.9);
+                                            let _ = canvas.stroke_polyline(&[
+                                                (x1, y1),
+                                                (x2, y1),
+                                                (x2, y2),
+                                                (x1, y2),
+                                                (x1, y1),
+                                            ]);
+                                            drawn_count += 1;
+                                        }
+                                        "bezier" => {
+                                            let p0 = (
+                                                cmd["p0"][0].as_f64().unwrap_or(0.0),
+                                                cmd["p0"][1].as_f64().unwrap_or(0.0),
+                                            );
+                                            let p1 = (
+                                                cmd["p1"][0].as_f64().unwrap_or(0.3),
+                                                cmd["p1"][1].as_f64().unwrap_or(0.2),
+                                            );
+                                            let p2 = (
+                                                cmd["p2"][0].as_f64().unwrap_or(0.7),
+                                                cmd["p2"][1].as_f64().unwrap_or(0.8),
+                                            );
+                                            let p3 = (
+                                                cmd["p3"][0].as_f64().unwrap_or(1.0),
+                                                cmd["p3"][1].as_f64().unwrap_or(1.0),
+                                            );
+                                            let steps = cmd
+                                                .get("steps")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(30)
+                                                as usize;
+                                            let _ = canvas.stroke_bezier(p0, p1, p2, p3, steps);
+                                            drawn_count += 1;
+                                        }
+                                        "text" => {
+                                            let text = cmd
+                                                .get("text")
+                                                .and_then(|v| v.as_str())
+                                                .unwrap_or("");
+                                            let x = cmd
+                                                .get("x")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.1);
+                                            let y = cmd
+                                                .get("y")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.8);
+                                            let scale = cmd
+                                                .get("scale")
+                                                .or_else(|| cmd.get("size"))
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.04);
+                                            let _ = canvas.stroke_text(x, y, text, scale);
+                                            drawn_count += 1;
+                                        }
+                                        "dots" | "points" => {
+                                            let radius_px = cmd
+                                                .get("dot_radius")
+                                                .or_else(|| cmd.get("radius_px"))
+                                                .and_then(|v| v.as_i64())
+                                                .unwrap_or(6)
+                                                as i32;
+                                            if let Some(pts_arr) = cmd
+                                                .get("points")
+                                                .or_else(|| cmd.get("dots"))
+                                                .and_then(|v| v.as_array())
+                                            {
+                                                let pts: Vec<(f64, f64)> = pts_arr
+                                                    .iter()
+                                                    .filter_map(|p| {
+                                                        if let Some(a) = p.as_array() {
+                                                            Some((
+                                                                a.first()?.as_f64()?,
+                                                                a.get(1)?.as_f64()?,
+                                                            ))
+                                                        } else if let Some(o) = p.as_object() {
+                                                            Some((
+                                                                o.get("x")?.as_f64()?,
+                                                                o.get("y")?.as_f64()?,
+                                                            ))
+                                                        } else {
+                                                            None
+                                                        }
+                                                    })
+                                                    .collect();
+                                                let _ = canvas.stroke_dots(&pts, radius_px);
+                                                drawn_count += 1;
+                                            }
+                                        }
+                                        "dot_grid" => {
+                                            let x1 = cmd
+                                                .get("x1")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.2);
+                                            let y1 = cmd
+                                                .get("y1")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.2);
+                                            let x2 = cmd
+                                                .get("x2")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(x1);
+                                            let y2 = cmd
+                                                .get("y2")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(y1);
+                                            let cols = cmd
+                                                .get("cols")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(1)
+                                                .max(1)
+                                                as usize;
+                                            let rows = cmd
+                                                .get("rows")
+                                                .and_then(|v| v.as_u64())
+                                                .unwrap_or(1)
+                                                .max(1)
+                                                as usize;
+                                            let radius_px = cmd
+                                                .get("dot_radius")
+                                                .or_else(|| cmd.get("radius_px"))
+                                                .and_then(|v| v.as_i64())
+                                                .unwrap_or(6)
+                                                as i32;
+                                            let mut pts = Vec::with_capacity(cols * rows);
+                                            for r in 0..rows {
+                                                let ty = if rows <= 1 {
+                                                    0.0
+                                                } else {
+                                                    r as f64 / (rows - 1) as f64
+                                                };
+                                                let y = y1 + (y2 - y1) * ty;
+                                                for c in 0..cols {
+                                                    let tx = if cols <= 1 {
+                                                        0.0
+                                                    } else {
+                                                        c as f64 / (cols - 1) as f64
+                                                    };
+                                                    let x = x1 + (x2 - x1) * tx;
+                                                    pts.push((x, y));
+                                                }
+                                            }
+                                            let _ = canvas.stroke_dots(&pts, radius_px);
+                                            drawn_count += 1;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+
+                            Ok(json!({
+                                "success": true,
+                                "commands_executed": drawn_count,
+                                "canvas": {
+                                    "origin": [canvas.origin_x, canvas.origin_y],
+                                    "width": canvas.width,
+                                    "height": canvas.height,
+                                    "aspect_ratio": canvas.aspect_ratio
+                                }
+                            }))
+                        }
+                    }
+                }
+            }
+
+            "cu_canvas_clear" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize)
+                    .or_else(|| env.last_som().map(|s| s.hwnd))
+                    .unwrap_or(0);
+                if hwnd != 0 {
+                    let _ = window::focus_window(hwnd);
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                    if let Ok(canvas) = DynamicCanvas::find_in_window(hwnd) {
+                        let center = canvas.pt(0.5, 0.5);
+                        let _ = mouse::click(MouseButton::Left, Some(center));
+                        std::thread::sleep(std::time::Duration::from_millis(60));
+                    }
+                }
+                let _ = keyboard::combo_str("ctrl+a");
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                let _ = keyboard::key_press("delete");
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                // Automatically restore Pencil tool if present in last_som so Paint doesn't stay in Selection mode
+                if let Some(som) = env.last_som() {
+                    if let Some(el) = som.elements.iter().find(|e| {
+                        e.automation_id == "PencilTool"
+                            || (e.name == "Pencil" && e.control_type == "Button")
+                    }) {
                         let _ = mouse::click(MouseButton::Left, Some(el.center));
                         std::thread::sleep(std::time::Duration::from_millis(80));
                     }
                 }
+                Ok(
+                    json!({ "success": true, "message": "Canvas cleared with Ctrl+A -> Delete and drawing tool restored" }),
+                )
+            }
 
-                // Select color if requested
-                if let Some(color_name) = args.get("color").or_else(|| args.get("color_name")).and_then(|v| v.as_str()) {
-                    if let Some(som) = env.last_som() {
-                        if let Some(el) = som.find_by_name(color_name) {
-                            let _ = mouse::click(MouseButton::Left, Some(el.center));
-                            std::thread::sleep(std::time::Duration::from_millis(80));
+            "cu_batch" => {
+                if let Some(target_hwnd) = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize)
+                {
+                    if target_hwnd != 0 {
+                        let _ = window::focus_window(target_hwnd);
+                        if env.last_som().map(|s| s.hwnd) != Some(target_hwnd) {
+                            let _ = env.observe_target(Some(target_hwnd), None);
                         }
                     }
                 }
-
-                // Detect Canvas surface
-                match DynamicCanvas::find_in_window(hwnd) {
-                    Err(e) => Err(format!("Could not detect canvas in window HWND {}: {}", hwnd, e)),
-                    Ok(canvas) => {
-                        let mut drawn_count = 0;
-                        if let Some(cmds) = args.get("commands").or_else(|| args.get("shapes")).and_then(|v| v.as_array()) {
-                            for cmd in cmds {
-                                let cmd_type = cmd.get("type").or_else(|| cmd.get("action")).and_then(|v| v.as_str()).unwrap_or("");
-                                
-                                // On-the-fly color change (accepts "color" or "color_name")
-                                if let Some(col) = cmd.get("color").or_else(|| cmd.get("color_name")).and_then(|v| v.as_str()) {
-                                    if let Some(som) = env.last_som() {
-                                        if let Some(el) = som.find_by_name(col) {
-                                            let _ = mouse::click(MouseButton::Left, Some(el.center));
-                                            std::thread::sleep(std::time::Duration::from_millis(90));
-                                        }
-                                    }
-                                }
-
-                                match cmd_type {
-                                    "fill" => {
-                                        let fx = cmd.get("x").or_else(|| cmd.get("cx")).and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let fy = cmd.get("y").or_else(|| cmd.get("cy")).and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        if let Some(som) = env.last_som() {
-                                            if let Some(fill_el) = som.find_by_name("Fill") {
-                                                let _ = mouse::click(MouseButton::Left, Some(fill_el.center));
-                                                std::thread::sleep(std::time::Duration::from_millis(80));
-                                            }
-                                            let pt = canvas.pt(fx, fy);
-                                            // First click transfers focus from WinUI 3 Ribbon to Canvas; second click (+8px outside SM_CXDOUBLECLK) pours the Fill bucket
-                                            let _ = mouse::click(MouseButton::Left, Some(pt));
-                                            std::thread::sleep(std::time::Duration::from_millis(55));
-                                            let _ = mouse::click(MouseButton::Left, Some(Point { x: pt.x + 8, y: pt.y }));
-                                            std::thread::sleep(std::time::Duration::from_millis(80));
-                                            if let Some(pencil_el) = som.find_by_name("Pencil") {
-                                                let _ = mouse::click(MouseButton::Left, Some(pencil_el.center));
-                                                std::thread::sleep(std::time::Duration::from_millis(80));
-                                            }
-                                        }
-                                        drawn_count += 1;
-                                    }
-                                    "crescent" | "moon" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let radius = cmd.get("radius").or_else(|| cmd.get("r")).and_then(|v| v.as_f64()).unwrap_or(0.32);
-                                        let thickness = cmd.get("thickness").and_then(|v| v.as_f64()).unwrap_or(0.45);
-                                        let rot = cmd.get("rot").or_else(|| cmd.get("rotation")).and_then(|v| v.as_f64()).unwrap_or(-0.35);
-                                        let _ = canvas.stroke_crescent(cx, cy, radius, thickness, rot);
-                                        drawn_count += 1;
-                                    }
-                                    "arc" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let radius = cmd.get("radius").or_else(|| cmd.get("r")).and_then(|v| v.as_f64()).unwrap_or(0.25);
-                                        let start_rad = cmd.get("start_rad").or_else(|| cmd.get("start")).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                                        let end_rad = cmd.get("end_rad").or_else(|| cmd.get("end")).and_then(|v| v.as_f64()).unwrap_or(std::f64::consts::PI);
-                                        let steps = cmd.get("steps").and_then(|v| v.as_u64()).unwrap_or(36) as usize;
-                                        let _ = canvas.stroke_arc(cx, cy, radius, start_rad, end_rad, steps);
-                                        drawn_count += 1;
-                                    }
-                                    "polyline" => {
-                                        if let Some(pts_arr) = cmd.get("points").and_then(|v| v.as_array()) {
-                                            let pts: Vec<(f64, f64)> = pts_arr.iter().filter_map(|p| {
-                                                if let Some(a) = p.as_array() {
-                                                    Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?))
-                                                } else if let Some(o) = p.as_object() {
-                                                    Some((o.get("x")?.as_f64()?, o.get("y")?.as_f64()?))
-                                                } else {
-                                                    None
-                                                }
-                                            }).collect();
-                                            let _ = canvas.stroke_polyline(&pts);
-                                            drawn_count += 1;
-                                        }
-                                    }
-                                    "gear" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let outer_r = cmd.get("outer_r").or_else(|| cmd.get("r_outer")).or_else(|| cmd.get("radius")).and_then(|v| v.as_f64()).unwrap_or(0.3);
-                                        let inner_r = cmd.get("inner_r").or_else(|| cmd.get("r_inner")).and_then(|v| v.as_f64()).unwrap_or(outer_r * 0.88);
-                                        let teeth = cmd.get("teeth").and_then(|v| v.as_u64()).unwrap_or(16) as usize;
-                                        let rot = cmd.get("rot").or_else(|| cmd.get("rot_deg")).or_else(|| cmd.get("rotation")).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                                        let _ = canvas.stroke_gear(cx, cy, outer_r, inner_r, teeth, rot);
-                                        drawn_count += 1;
-                                    }
-                                    "star" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let outer_r = cmd.get("outer_r").or_else(|| cmd.get("r_outer")).or_else(|| cmd.get("radius")).and_then(|v| v.as_f64()).unwrap_or(0.2);
-                                        let inner_r = cmd.get("inner_r").or_else(|| cmd.get("r_inner")).and_then(|v| v.as_f64()).unwrap_or(outer_r * 0.4);
-                                        let points = cmd.get("points").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
-                                        let rot = cmd.get("rot").or_else(|| cmd.get("rot_deg")).or_else(|| cmd.get("rotation")).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                                        let _ = canvas.stroke_star(cx, cy, outer_r, inner_r, points, rot);
-                                        drawn_count += 1;
-                                    }
-                                    "polygon" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let radius = cmd.get("radius").or_else(|| cmd.get("r")).and_then(|v| v.as_f64()).unwrap_or(0.25);
-                                        let sides = cmd.get("sides").and_then(|v| v.as_u64()).unwrap_or(6) as usize;
-                                        let rot = cmd.get("rot").or_else(|| cmd.get("rot_deg")).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                                        let _ = canvas.stroke_polygon(cx, cy, radius, sides, rot);
-                                        drawn_count += 1;
-                                    }
-                                    "circle" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let radius = cmd.get("radius").or_else(|| cmd.get("r")).and_then(|v| v.as_f64()).unwrap_or(0.2);
-                                        let sides = cmd.get("sides").or_else(|| cmd.get("segments")).and_then(|v| v.as_u64()).unwrap_or(20) as usize;
-                                        let _ = canvas.stroke_polygon(cx, cy, radius, sides, 0.0);
-                                        drawn_count += 1;
-                                    }
-                                    "spiral" => {
-                                        let cx = cmd.get("cx").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let cy = cmd.get("cy").and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        let start_r = cmd.get("start_r").or_else(|| cmd.get("r_start")).and_then(|v| v.as_f64()).unwrap_or(0.02);
-                                        let end_r = cmd.get("end_r").or_else(|| cmd.get("r_end")).or_else(|| cmd.get("radius")).and_then(|v| v.as_f64()).unwrap_or(0.3);
-                                        let turns = cmd.get("turns").and_then(|v| v.as_f64()).unwrap_or(3.0);
-                                        let steps = cmd.get("steps").or_else(|| cmd.get("points")).and_then(|v| v.as_u64()).unwrap_or(90) as usize;
-                                        let _ = canvas.stroke_spiral(cx, cy, start_r, end_r, turns, steps);
-                                        drawn_count += 1;
-                                    }
-                                    "line" => {
-                                        let x1 = cmd.get("x1").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                                        let y1 = cmd.get("y1").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                                        let x2 = cmd.get("x2").and_then(|v| v.as_f64()).unwrap_or(1.0);
-                                        let y2 = cmd.get("y2").and_then(|v| v.as_f64()).unwrap_or(1.0);
-                                        let _ = canvas.stroke_line(x1, y1, x2, y2);
-                                        drawn_count += 1;
-                                    }
-                                    "rect" => {
-                                        let x1 = cmd.get("x1").and_then(|v| v.as_f64()).unwrap_or(0.1);
-                                        let y1 = cmd.get("y1").and_then(|v| v.as_f64()).unwrap_or(0.1);
-                                        let x2 = cmd.get("x2").and_then(|v| v.as_f64()).unwrap_or(0.9);
-                                        let y2 = cmd.get("y2").and_then(|v| v.as_f64()).unwrap_or(0.9);
-                                        let _ = canvas.stroke_polyline(&[(x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1)]);
-                                        drawn_count += 1;
-                                    }
-                                    "bezier" => {
-                                        let p0 = (cmd["p0"][0].as_f64().unwrap_or(0.0), cmd["p0"][1].as_f64().unwrap_or(0.0));
-                                        let p1 = (cmd["p1"][0].as_f64().unwrap_or(0.3), cmd["p1"][1].as_f64().unwrap_or(0.2));
-                                        let p2 = (cmd["p2"][0].as_f64().unwrap_or(0.7), cmd["p2"][1].as_f64().unwrap_or(0.8));
-                                        let p3 = (cmd["p3"][0].as_f64().unwrap_or(1.0), cmd["p3"][1].as_f64().unwrap_or(1.0));
-                                        let steps = cmd.get("steps").and_then(|v| v.as_u64()).unwrap_or(30) as usize;
-                                        let _ = canvas.stroke_bezier(p0, p1, p2, p3, steps);
-                                        drawn_count += 1;
-                                    }
-                                    "text" => {
-                                        let text = cmd.get("text").and_then(|v| v.as_str()).unwrap_or("");
-                                        let x = cmd.get("x").and_then(|v| v.as_f64()).unwrap_or(0.1);
-                                        let y = cmd.get("y").and_then(|v| v.as_f64()).unwrap_or(0.8);
-                                        let scale = cmd.get("scale").or_else(|| cmd.get("size")).and_then(|v| v.as_f64()).unwrap_or(0.04);
-                                        let _ = canvas.stroke_text(x, y, text, scale);
-                                        drawn_count += 1;
-                                    }
-                                    "dots" | "points" => {
-                                        let radius_px = cmd.get("dot_radius").or_else(|| cmd.get("radius_px")).and_then(|v| v.as_i64()).unwrap_or(6) as i32;
-                                        if let Some(pts_arr) = cmd.get("points").or_else(|| cmd.get("dots")).and_then(|v| v.as_array()) {
-                                            let pts: Vec<(f64, f64)> = pts_arr.iter().filter_map(|p| {
-                                                if let Some(a) = p.as_array() {
-                                                    Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?))
-                                                } else if let Some(o) = p.as_object() {
-                                                    Some((o.get("x")?.as_f64()?, o.get("y")?.as_f64()?))
-                                                } else {
-                                                    None
-                                                }
-                                            }).collect();
-                                            let _ = canvas.stroke_dots(&pts, radius_px);
-                                            drawn_count += 1;
-                                        }
-                                    }
-                                    "dot_grid" => {
-                                        let x1 = cmd.get("x1").and_then(|v| v.as_f64()).unwrap_or(0.2);
-                                        let y1 = cmd.get("y1").and_then(|v| v.as_f64()).unwrap_or(0.2);
-                                        let x2 = cmd.get("x2").and_then(|v| v.as_f64()).unwrap_or(x1);
-                                        let y2 = cmd.get("y2").and_then(|v| v.as_f64()).unwrap_or(y1);
-                                        let cols = cmd.get("cols").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as usize;
-                                        let rows = cmd.get("rows").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as usize;
-                                        let radius_px = cmd.get("dot_radius").or_else(|| cmd.get("radius_px")).and_then(|v| v.as_i64()).unwrap_or(6) as i32;
-                                        let mut pts = Vec::with_capacity(cols * rows);
-                                        for r in 0..rows {
-                                            let ty = if rows <= 1 { 0.0 } else { r as f64 / (rows - 1) as f64 };
-                                            let y = y1 + (y2 - y1) * ty;
-                                            for c in 0..cols {
-                                                let tx = if cols <= 1 { 0.0 } else { c as f64 / (cols - 1) as f64 };
-                                                let x = x1 + (x2 - x1) * tx;
-                                                pts.push((x, y));
-                                            }
-                                        }
-                                        let _ = canvas.stroke_dots(&pts, radius_px);
-                                        drawn_count += 1;
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-
-                        Ok(json!({
-                            "success": true,
-                            "commands_executed": drawn_count,
-                            "canvas": {
-                                "origin": [canvas.origin_x, canvas.origin_y],
-                                "width": canvas.width,
-                                "height": canvas.height,
-                                "aspect_ratio": canvas.aspect_ratio
-                            }
-                        }))
+                let actions = args
+                    .get("actions")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(max_steps) = env.policy().max_steps_per_batch {
+                    if actions.len() > max_steps {
+                        return Err(format!(
+                            "Batch size {} exceeds safety policy max_steps_per_batch ({})",
+                            actions.len(),
+                            max_steps
+                        ));
                     }
                 }
-            }
-        }
-
-        "cu_canvas_clear" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize)
-                .or_else(|| env.last_som().map(|s| s.hwnd))
-                .unwrap_or(0);
-            if hwnd != 0 {
-                let _ = window::focus_window(hwnd);
-                std::thread::sleep(std::time::Duration::from_millis(80));
-                if let Ok(canvas) = DynamicCanvas::find_in_window(hwnd) {
-                    let center = canvas.pt(0.5, 0.5);
-                    let _ = mouse::click(MouseButton::Left, Some(center));
-                    std::thread::sleep(std::time::Duration::from_millis(60));
-                }
-            }
-            let _ = keyboard::combo_str("ctrl+a");
-            std::thread::sleep(std::time::Duration::from_millis(120));
-            let _ = keyboard::key_press("delete");
-            std::thread::sleep(std::time::Duration::from_millis(120));
-            // Automatically restore Pencil tool if present in last_som so Paint doesn't stay in Selection mode
-            if let Some(som) = env.last_som() {
-                if let Some(el) = som.elements.iter().find(|e| e.automation_id == "PencilTool" || (e.name == "Pencil" && e.control_type == "Button")) {
-                    let _ = mouse::click(MouseButton::Left, Some(el.center));
-                    std::thread::sleep(std::time::Duration::from_millis(80));
-                }
-            }
-            Ok(json!({ "success": true, "message": "Canvas cleared with Ctrl+A -> Delete and drawing tool restored" }))
-        }
-
-        "cu_batch" => {
-            if let Some(target_hwnd) = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize) {
-                if target_hwnd != 0 {
-                    let _ = window::focus_window(target_hwnd);
-                    if env.last_som().map(|s| s.hwnd) != Some(target_hwnd) {
-                        let _ = env.observe_target(Some(target_hwnd), None);
-                    }
-                }
-            }
-            let actions = args.get("actions").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-            if let Some(max_steps) = env.policy().max_steps_per_batch {
-                if actions.len() > max_steps {
-                    return Err(format!(
-                        "Batch size {} exceeds safety policy max_steps_per_batch ({})",
-                        actions.len(),
-                        max_steps
-                    ));
-                }
-            }
-            let total = actions.len();
-            let mut results = Vec::with_capacity(total);
-            let mut final_prompt = String::new();
-            let mut final_window = String::new();
-            for (idx, act_val) in actions.into_iter().enumerate() {
-                let act = crate::AgentAction::from_flexible_json(&act_val).map_err(|e| e.to_string())?;
-                let is_last = idx + 1 == total;
-                let is_wait = matches!(act, crate::AgentAction::Wait { .. } | crate::AgentAction::WaitForChange { .. } | crate::AgentAction::WaitForText { .. });
-                if is_last || matches!(act, crate::AgentAction::WaitForChange { .. } | crate::AgentAction::WaitForText { .. }) {
-                    let res = env.step(act).map_err(|e| e.to_string())?;
-                    final_prompt = res.observation.compact_prompt.clone();
-                    final_window = res.observation.window_title.clone();
-                    results.push(json!({
-                        "success": res.success,
-                        "message": res.message,
-                        "ui_delta": res.delta.summary
-                    }));
-                } else {
-                    let msg = env.step_fast(act).map_err(|e| e.to_string())?;
-                    if !is_wait {
-                        std::thread::sleep(std::time::Duration::from_millis(35));
-                    }
-                    results.push(json!({
-                        "success": true,
-                        "message": msg,
-                        "ui_delta": "fast-path (skipped intermediate UIA scan)"
-                    }));
-                }
-            }
-            Ok(json!({
-                "success": true,
-                "count": results.len(),
-                "active_window": final_window,
-                "results": results,
-                "prompt_summary": final_prompt
-            }))
-        }
-
-        "cu_wait_for_change" => {
-            let timeout_ms = args.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(2000);
-            if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
-                let poll_ms = args.get("poll_ms").and_then(|v| v.as_u64()).unwrap_or(50);
-                let reg = Rect {
-                    x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    width: reg_obj.get("width").and_then(|v| v.as_u64()).unwrap_or(200).max(1) as u32,
-                    height: reg_obj.get("height").and_then(|v| v.as_u64()).unwrap_or(200).max(1) as u32,
-                };
-                let start = std::time::Instant::now();
-                let changed = screen::wait_for_screen_change(Some(reg), timeout_ms, poll_ms).map_err(|e| e.to_string())?;
-                let elapsed = start.elapsed().as_millis() as u64;
-                Ok(json!({
-                    "changed": changed,
-                    "elapsed_ms": elapsed,
-                    "region": reg
-                }))
-            } else {
-                let (delta, obs, elapsed) = env.wait_for_change(timeout_ms).map_err(|e| e.to_string())?;
-                Ok(json!({
-                    "changed": delta.hwnd_changed || delta.title_changed || delta.marks_delta != 0,
-                    "elapsed_ms": elapsed,
-                    "ui_delta": delta.summary,
-                    "active_window": obs.window_title,
-                    "interactive_targets_count": obs.marks.len(),
-                    "prompt_summary": obs.compact_prompt
-                }))
-            }
-        }
-
-        "cu_focus_window" => {
-            let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match env.step(crate::AgentAction::FocusWindow { title }) {
-                Ok(res) => Ok(json!({ "success": res.success, "message": res.message, "active_window": res.observation.window_title })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_list_windows" => {
-            let include_all = args.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
-            match window::list_windows(!include_all) {
-                Ok(wins) => {
-                    let filtered: Vec<_> = if include_all {
-                        wins
+                let total = actions.len();
+                let mut results = Vec::with_capacity(total);
+                let mut final_prompt = String::new();
+                let mut final_window = String::new();
+                for (idx, act_val) in actions.into_iter().enumerate() {
+                    let act = crate::AgentAction::from_flexible_json(&act_val)
+                        .map_err(|e| e.to_string())?;
+                    let is_last = idx + 1 == total;
+                    let is_wait = matches!(
+                        act,
+                        crate::AgentAction::Wait { .. }
+                            | crate::AgentAction::WaitForChange { .. }
+                            | crate::AgentAction::WaitForText { .. }
+                    );
+                    if is_last
+                        || matches!(
+                            act,
+                            crate::AgentAction::WaitForChange { .. }
+                                | crate::AgentAction::WaitForText { .. }
+                        )
+                    {
+                        let res = env.step(act).map_err(|e| e.to_string())?;
+                        final_prompt = res.observation.compact_prompt.clone();
+                        final_window = res.observation.window_title.clone();
+                        results.push(json!({
+                            "success": res.success,
+                            "message": res.message,
+                            "ui_delta": res.delta.summary
+                        }));
                     } else {
-                        wins.into_iter().filter(|w| !w.title.trim().is_empty() && w.rect.width > 10 && w.rect.height > 10).collect()
-                    };
-                    Ok(json!({ "count": filtered.len(), "windows": filtered }))
-                }
-                Err(e) => Err(e.to_string()),
-            }
-        },
-
-        "cu_close_window" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize);
-            let target_hwnd = if let Some(h) = hwnd {
-                h
-            } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
-                window::find_window(title).map(|w| w.hwnd).map_err(|e| e.to_string())?
-            } else {
-                return Err("Missing 'title' or 'hwnd'".into());
-            };
-            window::close_window(target_hwnd).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "closed_hwnd": target_hwnd }))
-        }
-
-        "cu_maximize_window" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize);
-            let target_hwnd = if let Some(h) = hwnd {
-                h
-            } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
-                window::find_window(title).map(|w| w.hwnd).map_err(|e| e.to_string())?
-            } else {
-                window::foreground_window().map(|w| w.hwnd).map_err(|e| e.to_string())?
-            };
-            window::maximize_window(target_hwnd).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "maximized_hwnd": target_hwnd }))
-        }
-
-        "cu_minimize_window" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize);
-            let target_hwnd = if let Some(h) = hwnd {
-                h
-            } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
-                window::find_window(title).map(|w| w.hwnd).map_err(|e| e.to_string())?
-            } else {
-                window::foreground_window().map(|w| w.hwnd).map_err(|e| e.to_string())?
-            };
-            window::minimize_window(target_hwnd).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "minimized_hwnd": target_hwnd }))
-        }
-
-        "cu_snap_window" => {
-            let position = args.get("position").and_then(|v| v.as_str()).unwrap_or("center");
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize);
-            let target_hwnd = if let Some(h) = hwnd {
-                h
-            } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
-                window::find_window(title).map(|w| w.hwnd).map_err(|e| e.to_string())?
-            } else {
-                window::foreground_window().map(|w| w.hwnd).map_err(|e| e.to_string())?
-            };
-            let new_rect = window::snap_window(target_hwnd, position).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "hwnd": target_hwnd, "position": position, "rect": new_rect }))
-        }
-
-        "cu_save_file_as" => {
-            let path = args.get("path").and_then(|v| v.as_str()).ok_or("Missing 'path' argument")?;
-            let timeout = args.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(3000);
-            window::save_file_dialog(path, timeout).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "saved_path": path }))
-        }
-
-        "cu_screenshot" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize);
-            let shot = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
-                let x = reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                let y = reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                let width = reg_obj.get("width").and_then(|v| v.as_u64()).unwrap_or(200).max(1) as u32;
-                let height = reg_obj.get("height").and_then(|v| v.as_u64()).unwrap_or(200).max(1) as u32;
-                screen::screenshot_region(Rect { x, y, width, height }, None)
-            } else if let Some(mark_id) = args.get("mark_id").and_then(|v| v.as_u64()).map(|m| m as usize) {
-                if env.last_som().is_none() {
-                    let _ = env.observe();
-                }
-                if let Some(el) = env.last_som().and_then(|s| s.find_by_mark(mark_id)) {
-                    let pad = 8;
-                    let r = Rect {
-                        x: (el.rect.x - pad).max(0),
-                        y: (el.rect.y - pad).max(0),
-                        width: (el.rect.width + (pad as u32) * 2).max(16),
-                        height: (el.rect.height + (pad as u32) * 2).max(16),
-                    };
-                    screen::screenshot_region(r, None)
-                } else {
-                    return Err(format!("Mark ID [{}] not found for screenshot crop", mark_id));
-                }
-            } else if args.get("canvas_only").and_then(|v| v.as_bool()).unwrap_or(false) {
-                let target_hwnd = hwnd.or_else(|| window::foreground_window().ok().map(|w| w.hwnd)).unwrap_or(0);
-                let c = DynamicCanvas::find_in_window(target_hwnd).map_err(|e| e.to_string())?;
-                screen::screenshot_region(Rect {
-                    x: c.origin_x,
-                    y: c.origin_y,
-                    width: c.width.max(16),
-                    height: c.height.max(16),
-                }, None)
-            } else if let Some(h) = hwnd {
-                screen::screenshot_window(h)
-            } else {
-                screen::screenshot_active_window()
-            };
-
-            match shot {
-                Ok(mut s) => {
-                    let annotate = args.get("annotate_marks").and_then(|v| v.as_bool()).unwrap_or(false);
-                    if annotate {
-                        if env.last_som().is_none() {
-                            let _ = env.observe_target(hwnd, None);
+                        let msg = env.step_fast(act).map_err(|e| e.to_string())?;
+                        if !is_wait {
+                            std::thread::sleep(std::time::Duration::from_millis(35));
                         }
-                        if let Some(som) = env.last_som() {
-                            use base64::Engine;
-                            if let Ok(raw_bytes) = base64::engine::general_purpose::STANDARD.decode(&s.png_base64) {
-                                let crop_rect = s.region.unwrap_or(som.window_rect);
-                                if let Ok(annotated_bytes) = som.annotate_png_bytes(&raw_bytes, crop_rect) {
-                                    s.png_base64 = base64::engine::general_purpose::STANDARD.encode(&annotated_bytes);
-                                }
-                            }
-                        }
+                        results.push(json!({
+                            "success": true,
+                            "message": msg,
+                            "ui_delta": "fast-path (skipped intermediate UIA scan)"
+                        }));
                     }
-                    let save_path = args.get("save_path").and_then(|v| v.as_str());
-                    let omit_b64 = args.get("omit_base64").and_then(|v| v.as_bool()).unwrap_or(false);
-                    if let Some(p) = save_path {
-                        use base64::Engine;
-                        let bytes = base64::engine::general_purpose::STANDARD.decode(&s.png_base64).map_err(|e| e.to_string())?;
-                        std::fs::write(p, &bytes).map_err(|e| e.to_string())?;
-                    }
-                    let mut resp = json!({
-                        "width": s.width,
-                        "height": s.height,
-                        "region": s.region,
-                        "annotated_marks": annotate
-                    });
-                    if let Some(p) = save_path {
-                        resp["saved_to"] = json!(p);
-                    }
-                    if !omit_b64 {
-                        resp["png_base64"] = json!(s.png_base64);
-                    }
-                    Ok(resp)
-                },
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_read_window_text" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            let lines = uia::read_window_text(hwnd).map_err(|e| e.to_string())?;
-            Ok(json!({ "count": lines.len(), "lines": lines }))
-        }
-
-        "cu_find_color" => {
-            let r = args.get("r").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
-            let g = args.get("g").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
-            let b = args.get("b").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
-            let tol = args.get("tolerance").and_then(|v| v.as_u64()).unwrap_or(10).min(255) as u8;
-            let region = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
-                Rect {
-                    x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    width: reg_obj.get("width").and_then(|v| v.as_u64()).unwrap_or(400).max(1) as u32,
-                    height: reg_obj.get("height").and_then(|v| v.as_u64()).unwrap_or(400).max(1) as u32,
                 }
-            } else {
-                window::foreground_window().map(|w| w.rect).unwrap_or(Rect { x: 0, y: 0, width: 800, height: 600 })
-            };
-            let found = crate::pixel::find_color_in_region(region, (r, g, b), tol).map_err(|e| e.to_string())?;
-            Ok(json!({ "found": found.is_some(), "point": found, "region": region }))
-        }
-
-        "cu_count_color_ratio" => {
-            let r = args.get("r").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
-            let g = args.get("g").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
-            let b = args.get("b").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
-            let tol = args.get("tolerance").and_then(|v| v.as_u64()).unwrap_or(10).min(255) as u8;
-            let region = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
-                Rect {
-                    x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    width: reg_obj.get("width").and_then(|v| v.as_u64()).unwrap_or(400).max(1) as u32,
-                    height: reg_obj.get("height").and_then(|v| v.as_u64()).unwrap_or(400).max(1) as u32,
-                }
-            } else {
-                window::foreground_window().map(|w| w.rect).unwrap_or(Rect { x: 0, y: 0, width: 800, height: 600 })
-            };
-            let ratio = crate::pixel::count_color_ratio(region, (r, g, b), tol).map_err(|e| e.to_string())?;
-            let total_pixels = region.width * region.height;
-            let matching_pixels = (ratio * (total_pixels as f64)).round() as u64;
-            Ok(json!({ "ratio": ratio, "matching_pixels": matching_pixels, "total_pixels": total_pixels, "region": region }))
-        }
-
-        "cu_clipboard_get" => match clipboard::get_text() {
-            Ok(t) => Ok(json!({ "clipboard": t })),
-            Err(e) => Err(e.to_string()),
-        },
-
-        "cu_clipboard_set" => {
-            let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("");
-            match clipboard::set_text(text) {
-                Ok(_) => Ok(json!({ "success": true, "bytes": text.len() })),
-                Err(e) => Err(e.to_string()),
-            }
-        }
-
-        "cu_launch_app" => {
-            let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
-            let params = args.get("params").and_then(|v| v.as_str());
-            let working_dir = args.get("working_dir").and_then(|v| v.as_str());
-            launch::launch_with_dir(app, params, working_dir).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "launched": app }))
-        }
-
-        "cu_list_processes" => {
-            let filter = args.get("filter").and_then(|v| v.as_str()).map(|f| f.to_lowercase());
-            let procs = process::list_processes().map_err(|e| e.to_string())?;
-            let filtered: Vec<_> = if let Some(ref f) = filter {
-                procs.into_iter().filter(|p| p.exe_name.to_lowercase().contains(f)).collect()
-            } else {
-                procs
-            };
-            Ok(json!({ "processes": filtered }))
-        }
-
-        "cu_kill_process" => {
-            let pid = args.get("pid").and_then(|v| v.as_u64()).map(|p| p as u32);
-            if let Some(p) = pid {
-                process::kill_process(p).map_err(|e| e.to_string())?;
-                Ok(json!({ "success": true, "terminated_pid": p }))
-            } else {
-                Err("Missing required 'pid' parameter".into())
-            }
-        }
-
-        "cu_inspect_element_at" => {
-            let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let el = uia::element_at_point(x, y).map_err(|e| e.to_string())?;
-            Ok(json!({ "element": el }))
-        }
-
-        "cu_audio_beep" => {
-            let freq = args.get("frequency").and_then(|v| v.as_u64()).unwrap_or(750) as u32;
-            let duration = args.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(200) as u32;
-            audio::beep(freq, duration).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "beep": "dispatched", "frequency": freq, "duration_ms": duration }))
-        }
-
-        "cu_audio_volume" => {
-            if let Some(set_val) = args.get("set_percent").and_then(|v| v.as_u64()) {
-                let _ = audio::set_volume(set_val as u32);
-            }
-            let vol = audio::get_volume().map_err(|e| e.to_string())?;
-            let mute = audio::get_mute().unwrap_or(false);
-            Ok(json!({ "volume_percent": vol, "is_muted": mute }))
-        }
-
-        "cu_sysinfo" => match system::get_system_info() {
-            Ok(info) => Ok(json!({ "sysinfo": info })),
-            Err(e) => Err(e.to_string()),
-        },
-
-        "cu_resolve_association" => {
-            let target = args.get("target").and_then(|v| v.as_str()).unwrap_or("");
-            let exe = system::resolve_file_association(target).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "target": target, "executable": exe }))
-        }
-
-        "cu_system_sound" => {
-            let sound = args.get("sound").and_then(|v| v.as_str()).unwrap_or("default");
-            system::play_system_sound(sound).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "played": sound }))
-        }
-
-        "cu_special_folder" => {
-            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("desktop");
-            let path = system::get_special_folder(name).map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "name": name, "path": path }))
-        }
-
-        "cu_check_modal" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
-            let modal = window::get_blocking_modal(hwnd).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "has_blocking_modal": modal.is_some(),
-                "modal": modal
-            }))
-        }
-
-        "cu_browser_open" => {
-            let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
-            if url.trim().is_empty() {
-                return Err("Missing required 'url' argument".into());
-            }
-            let browser_exe = args.get("browser").and_then(|v| v.as_str());
-            let new_window = args.get("new_window").and_then(|v| v.as_bool()).unwrap_or(false);
-            let st = browser::open_url(url, browser_exe, new_window).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "success": true,
-                "normalized_url": browser::normalize_url_or_query(url),
-                "browser_state": st
-            }))
-        }
-
-        "cu_browser_navigate" => {
-            let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
-            if url.trim().is_empty() {
-                return Err("Missing required 'url' argument".into());
-            }
-            let new_tab = args.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
-            let wait_load_ms = args.get("wait_load_ms").and_then(|v| v.as_u64()).unwrap_or(2000);
-            let st = browser::navigate(url, new_tab, wait_load_ms).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "success": true,
-                "normalized_url": browser::normalize_url_or_query(url),
-                "browser_state": st
-            }))
-        }
-
-        "cu_browser_search" => {
-            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
-            if query.trim().is_empty() {
-                return Err("Missing required 'query' argument".into());
-            }
-            let engine = args.get("engine").and_then(|v| v.as_str());
-            let new_tab = args.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false);
-            let st = browser::search_web(query, engine, new_tab).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "success": true,
-                "search_url": browser::build_search_url(query, engine),
-                "browser_state": st
-            }))
-        }
-
-        "cu_browser_action" => {
-            let act = args.get("action").and_then(|v| v.as_str()).unwrap_or("new_tab");
-            let tab_index = args.get("tab_index").and_then(|v| v.as_u64()).map(|v| v as u32);
-            let st = browser::browser_action(act, tab_index).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "success": true,
-                "action": act,
-                "browser_state": st
-            }))
-        }
-
-        "cu_browser_get_state" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|v| v as isize);
-            let fallback_clip = args.get("fallback_clipboard").and_then(|v| v.as_bool()).unwrap_or(false);
-            let mut st = browser::get_browser_state(hwnd).map_err(|e| e.to_string())?;
-            if st.active_url.is_none() && fallback_clip {
-                if let Ok(Some(u)) = browser::get_active_url(Some(st.hwnd), true) {
-                    st.active_url = Some(u);
-                }
-            }
-            Ok(json!({
-                "success": true,
-                "browser_state": st
-            }))
-        }
-
-        "cu_browser_read_page" => {
-            let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|v| v as isize);
-            let max_items = args.get("max_items").and_then(|v| v.as_u64()).unwrap_or(120) as usize;
-            if let Some(find_txt) = args.get("find_text").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
-                let _ = browser::find_in_page(find_txt);
-            }
-            let page = browser::read_page_content(hwnd, max_items).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "success": true,
-                "page": page
-            }))
-        }
-
-        "cu_diagnostics" => {
-            let report = crate::diagnostics::run_diagnostics();
-            Ok(json!(report))
-        }
-
-        "cu_safety_policy" => {
-            if let Some(mode_str) = args.get("mode").and_then(|v| v.as_str()) {
-                let parsed = crate::policy::SafetyMode::parse(mode_str)
-                    .ok_or_else(|| format!("Invalid safety mode '{}'", mode_str))?;
-                env.policy_mut().mode = parsed;
-            }
-            if let Some(arr) = args.get("allow_apps").and_then(|v| v.as_array()) {
-                env.policy_mut().allow_apps = arr
-                    .iter()
-                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                    .collect();
-            }
-            if let Some(arr) = args.get("block_apps").and_then(|v| v.as_array()) {
-                env.policy_mut().block_apps = arr
-                    .iter()
-                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                    .collect();
-            }
-            if let Some(b) = args.get("guard_terminals").and_then(|v| v.as_bool()) {
-                env.policy_mut().guard_terminals = b;
-            }
-            if let Some(b) = args.get("guard_passwords").and_then(|v| v.as_bool()) {
-                env.policy_mut().guard_passwords = b;
-            }
-            if let Some(b) = args.get("guard_non_tabbed_shortcuts").and_then(|v| v.as_bool()) {
-                env.policy_mut().guard_non_tabbed_shortcuts = b;
-            }
-            if let Some(b) = args.get("revalidate_before_click").and_then(|v| v.as_bool()) {
-                env.set_revalidate_before_click(b);
-            }
-            if let Some(n) = args.get("max_steps_per_batch").and_then(|v| v.as_u64()) {
-                env.policy_mut().max_steps_per_batch = Some(n as usize);
-            }
-            Ok(json!({
-                "policy": env.policy(),
-                "revalidate_before_click": env.revalidate_before_click()
-            }))
-        }
-
-        "cu_human_takeover" => {
-            let act = args.get("action").and_then(|v| v.as_str()).unwrap_or("status");
-            if let Some(tol) = args.get("pointer_tolerance_px").and_then(|v| v.as_f64()) {
-                env.takeover_mut().pointer_tolerance_px = tol.max(1.0);
-            }
-            match act {
-                "enable" => {
-                    let hooks = args.get("install_hooks").and_then(|v| v.as_bool()).unwrap_or(true);
-                    env.takeover_mut().enable(hooks);
-                }
-                "disable" => {
-                    env.takeover_mut().disable();
-                }
-                "pause" => {
-                    let reason = args
-                        .get("reason")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("Paused via cu_human_takeover");
-                    env.takeover_mut().pause(reason);
-                }
-                "resume" => {
-                    env.takeover_mut().resume();
-                }
-                _ => {}
-            }
-            Ok(json!(env.takeover().status()))
-        }
-
-        "cu_focused_edit" => {
-            if let Some(text) = args.get("insert_text").and_then(|v| v.as_str()) {
-                let route = crate::edit::insert_focused_text(text).map_err(|e| e.to_string())?;
                 Ok(json!({
                     "success": true,
-                    "inserted_chars": text.chars().count(),
-                    "route": route
+                    "count": results.len(),
+                    "active_window": final_window,
+                    "results": results,
+                    "prompt_summary": final_prompt
                 }))
-            } else {
-                let info = crate::edit::inspect_focused_edit().map_err(|e| e.to_string())?;
-                Ok(json!(info))
             }
-        }
 
-        "cu_reveal_file" => {
-            let path = args
-                .get("path")
-                .and_then(|v| v.as_str())
-                .ok_or("Missing 'path' argument")?;
-            let resolved = system::reveal_in_explorer(path).map_err(|e| e.to_string())?;
-            Ok(json!({
-                "success": true,
-                "revealed_path": resolved
-            }))
-        }
-
-        "cu_telemetry" => {
-            let rec = crate::telemetry::global_telemetry();
-            if args.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) {
-                rec.reset();
+            "cu_wait_for_change" => {
+                let timeout_ms = args
+                    .get("timeout_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(2000);
+                if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
+                    let poll_ms = args.get("poll_ms").and_then(|v| v.as_u64()).unwrap_or(50);
+                    let reg = Rect {
+                        x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                        y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                        width: reg_obj
+                            .get("width")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(200)
+                            .max(1) as u32,
+                        height: reg_obj
+                            .get("height")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(200)
+                            .max(1) as u32,
+                    };
+                    let start = std::time::Instant::now();
+                    let changed = screen::wait_for_screen_change(Some(reg), timeout_ms, poll_ms)
+                        .map_err(|e| e.to_string())?;
+                    let elapsed = start.elapsed().as_millis() as u64;
+                    Ok(json!({
+                        "changed": changed,
+                        "elapsed_ms": elapsed,
+                        "region": reg
+                    }))
+                } else {
+                    let (delta, obs, elapsed) =
+                        env.wait_for_change(timeout_ms).map_err(|e| e.to_string())?;
+                    Ok(json!({
+                        "changed": delta.hwnd_changed || delta.title_changed || delta.marks_delta != 0,
+                        "elapsed_ms": elapsed,
+                        "ui_delta": delta.summary,
+                        "active_window": obs.window_title,
+                        "interactive_targets_count": obs.marks.len(),
+                        "prompt_summary": obs.compact_prompt
+                    }))
+                }
             }
-            if let Some(log_file) = args.get("log_file").and_then(|v| v.as_str()) {
-                let include_text = args.get("include_text").and_then(|v| v.as_bool()).unwrap_or(false);
-                rec.configure_file(std::path::Path::new(log_file), include_text)
+
+            "cu_focus_window" => {
+                let title = args
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                match env.step(crate::AgentAction::FocusWindow { title }) {
+                    Ok(res) => Ok(
+                        json!({ "success": res.success, "message": res.message, "active_window": res.observation.window_title }),
+                    ),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_list_windows" => {
+                let include_all = args.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
+                match window::list_windows(!include_all) {
+                    Ok(wins) => {
+                        let filtered: Vec<_> = if include_all {
+                            wins
+                        } else {
+                            wins.into_iter()
+                                .filter(|w| {
+                                    !w.title.trim().is_empty()
+                                        && w.rect.width > 10
+                                        && w.rect.height > 10
+                                })
+                                .collect()
+                        };
+                        Ok(json!({ "count": filtered.len(), "windows": filtered }))
+                    }
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_close_window" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize);
+                let target_hwnd = if let Some(h) = hwnd {
+                    h
+                } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
+                    window::find_window(title)
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                } else {
+                    return Err("Missing 'title' or 'hwnd'".into());
+                };
+                window::close_window(target_hwnd).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "closed_hwnd": target_hwnd }))
+            }
+
+            "cu_maximize_window" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize);
+                let target_hwnd = if let Some(h) = hwnd {
+                    h
+                } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
+                    window::find_window(title)
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                } else {
+                    window::foreground_window()
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                };
+                window::maximize_window(target_hwnd).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "maximized_hwnd": target_hwnd }))
+            }
+
+            "cu_minimize_window" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize);
+                let target_hwnd = if let Some(h) = hwnd {
+                    h
+                } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
+                    window::find_window(title)
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                } else {
+                    window::foreground_window()
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                };
+                window::minimize_window(target_hwnd).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "minimized_hwnd": target_hwnd }))
+            }
+
+            "cu_snap_window" => {
+                let position = args
+                    .get("position")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("center");
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize);
+                let target_hwnd = if let Some(h) = hwnd {
+                    h
+                } else if let Some(title) = args.get("title").and_then(|v| v.as_str()) {
+                    window::find_window(title)
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                } else {
+                    window::foreground_window()
+                        .map(|w| w.hwnd)
+                        .map_err(|e| e.to_string())?
+                };
+                let new_rect =
+                    window::snap_window(target_hwnd, position).map_err(|e| e.to_string())?;
+                Ok(
+                    json!({ "success": true, "hwnd": target_hwnd, "position": position, "rect": new_rect }),
+                )
+            }
+
+            "cu_save_file_as" => {
+                let path = args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing 'path' argument")?;
+                let timeout = args
+                    .get("timeout_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(3000);
+                window::save_file_dialog(path, timeout).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "saved_path": path }))
+            }
+
+            "cu_screenshot" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|h| h as isize);
+                let shot = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
+                    let x = reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                    let y = reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                    let width = reg_obj
+                        .get("width")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(200)
+                        .max(1) as u32;
+                    let height = reg_obj
+                        .get("height")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(200)
+                        .max(1) as u32;
+                    screen::screenshot_region(
+                        Rect {
+                            x,
+                            y,
+                            width,
+                            height,
+                        },
+                        None,
+                    )
+                } else if let Some(mark_id) = args
+                    .get("mark_id")
+                    .and_then(|v| v.as_u64())
+                    .map(|m| m as usize)
+                {
+                    if env.last_som().is_none() {
+                        let _ = env.observe();
+                    }
+                    if let Some(el) = env.last_som().and_then(|s| s.find_by_mark(mark_id)) {
+                        let pad = 8;
+                        let r = Rect {
+                            x: (el.rect.x - pad).max(0),
+                            y: (el.rect.y - pad).max(0),
+                            width: (el.rect.width + (pad as u32) * 2).max(16),
+                            height: (el.rect.height + (pad as u32) * 2).max(16),
+                        };
+                        screen::screenshot_region(r, None)
+                    } else {
+                        return Err(format!(
+                            "Mark ID [{}] not found for screenshot crop",
+                            mark_id
+                        ));
+                    }
+                } else if args
+                    .get("canvas_only")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
+                    let target_hwnd = hwnd
+                        .or_else(|| window::foreground_window().ok().map(|w| w.hwnd))
+                        .unwrap_or(0);
+                    let c =
+                        DynamicCanvas::find_in_window(target_hwnd).map_err(|e| e.to_string())?;
+                    screen::screenshot_region(
+                        Rect {
+                            x: c.origin_x,
+                            y: c.origin_y,
+                            width: c.width.max(16),
+                            height: c.height.max(16),
+                        },
+                        None,
+                    )
+                } else if let Some(h) = hwnd {
+                    screen::screenshot_window(h)
+                } else {
+                    screen::screenshot_active_window()
+                };
+
+                match shot {
+                    Ok(mut s) => {
+                        let annotate = args
+                            .get("annotate_marks")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        if annotate {
+                            if env.last_som().is_none() {
+                                let _ = env.observe_target(hwnd, None);
+                            }
+                            if let Some(som) = env.last_som() {
+                                use base64::Engine;
+                                if let Ok(raw_bytes) =
+                                    base64::engine::general_purpose::STANDARD.decode(&s.png_base64)
+                                {
+                                    let crop_rect = s.region.unwrap_or(som.window_rect);
+                                    if let Ok(annotated_bytes) =
+                                        som.annotate_png_bytes(&raw_bytes, crop_rect)
+                                    {
+                                        s.png_base64 = base64::engine::general_purpose::STANDARD
+                                            .encode(&annotated_bytes);
+                                    }
+                                }
+                            }
+                        }
+                        let save_path = args.get("save_path").and_then(|v| v.as_str());
+                        let omit_b64 = args
+                            .get("omit_base64")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        if let Some(p) = save_path {
+                            use base64::Engine;
+                            let bytes = base64::engine::general_purpose::STANDARD
+                                .decode(&s.png_base64)
+                                .map_err(|e| e.to_string())?;
+                            std::fs::write(p, &bytes).map_err(|e| e.to_string())?;
+                        }
+                        let mut resp = json!({
+                            "width": s.width,
+                            "height": s.height,
+                            "region": s.region,
+                            "annotated_marks": annotate
+                        });
+                        if let Some(p) = save_path {
+                            resp["saved_to"] = json!(p);
+                        }
+                        if !omit_b64 {
+                            resp["png_base64"] = json!(s.png_base64);
+                        }
+                        Ok(resp)
+                    }
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_read_window_text" => {
+                let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
+                let lines = uia::read_window_text(hwnd).map_err(|e| e.to_string())?;
+                Ok(json!({ "count": lines.len(), "lines": lines }))
+            }
+
+            "cu_find_color" => {
+                let r = args.get("r").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
+                let g = args.get("g").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
+                let b = args.get("b").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
+                let tol = args
+                    .get("tolerance")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(10)
+                    .min(255) as u8;
+                let region = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
+                    Rect {
+                        x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                        y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                        width: reg_obj
+                            .get("width")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(400)
+                            .max(1) as u32,
+                        height: reg_obj
+                            .get("height")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(400)
+                            .max(1) as u32,
+                    }
+                } else {
+                    window::foreground_window().map(|w| w.rect).unwrap_or(Rect {
+                        x: 0,
+                        y: 0,
+                        width: 800,
+                        height: 600,
+                    })
+                };
+                let found = crate::pixel::find_color_in_region(region, (r, g, b), tol)
                     .map_err(|e| e.to_string())?;
+                Ok(json!({ "found": found.is_some(), "point": found, "region": region }))
             }
-            let limit = args.get("recent_limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
-            Ok(json!(rec.summary(limit)))
-        }
 
-        "cu_sync_schemas" => {
-            let count = sync_all_mcp_schemas().map_err(|e| e.to_string())?;
-            Ok(json!({ "success": true, "schemas_synced": count }))
-        }
+            "cu_count_color_ratio" => {
+                let r = args.get("r").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
+                let g = args.get("g").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
+                let b = args.get("b").and_then(|v| v.as_u64()).unwrap_or(0).min(255) as u8;
+                let tol = args
+                    .get("tolerance")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(10)
+                    .min(255) as u8;
+                let region = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
+                    Rect {
+                        x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                        y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                        width: reg_obj
+                            .get("width")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(400)
+                            .max(1) as u32,
+                        height: reg_obj
+                            .get("height")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(400)
+                            .max(1) as u32,
+                    }
+                } else {
+                    window::foreground_window().map(|w| w.rect).unwrap_or(Rect {
+                        x: 0,
+                        y: 0,
+                        width: 800,
+                        height: 600,
+                    })
+                };
+                let ratio = crate::pixel::count_color_ratio(region, (r, g, b), tol)
+                    .map_err(|e| e.to_string())?;
+                let total_pixels = region.width * region.height;
+                let matching_pixels = (ratio * (total_pixels as f64)).round() as u64;
+                Ok(
+                    json!({ "ratio": ratio, "matching_pixels": matching_pixels, "total_pixels": total_pixels, "region": region }),
+                )
+            }
 
-        unknown => Err(format!("Unknown tool: {}", unknown)),
+            "cu_clipboard_get" => match clipboard::get_text() {
+                Ok(t) => Ok(json!({ "clipboard": t })),
+                Err(e) => Err(e.to_string()),
+            },
+
+            "cu_clipboard_set" => {
+                let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                match clipboard::set_text(text) {
+                    Ok(_) => Ok(json!({ "success": true, "bytes": text.len() })),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+
+            "cu_launch_app" => {
+                let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
+                let params = args.get("params").and_then(|v| v.as_str());
+                let working_dir = args.get("working_dir").and_then(|v| v.as_str());
+                launch::launch_with_dir(app, params, working_dir).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "launched": app }))
+            }
+
+            "cu_list_processes" => {
+                let filter = args
+                    .get("filter")
+                    .and_then(|v| v.as_str())
+                    .map(|f| f.to_lowercase());
+                let procs = process::list_processes().map_err(|e| e.to_string())?;
+                let filtered: Vec<_> = if let Some(ref f) = filter {
+                    procs
+                        .into_iter()
+                        .filter(|p| p.exe_name.to_lowercase().contains(f))
+                        .collect()
+                } else {
+                    procs
+                };
+                Ok(json!({ "processes": filtered }))
+            }
+
+            "cu_kill_process" => {
+                let pid = args.get("pid").and_then(|v| v.as_u64()).map(|p| p as u32);
+                if let Some(p) = pid {
+                    process::kill_process(p).map_err(|e| e.to_string())?;
+                    Ok(json!({ "success": true, "terminated_pid": p }))
+                } else {
+                    Err("Missing required 'pid' parameter".into())
+                }
+            }
+
+            "cu_inspect_element_at" => {
+                let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let el = uia::element_at_point(x, y).map_err(|e| e.to_string())?;
+                Ok(json!({ "element": el }))
+            }
+
+            "cu_audio_beep" => {
+                let freq = args
+                    .get("frequency")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(750) as u32;
+                let duration = args
+                    .get("duration_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(200) as u32;
+                audio::beep(freq, duration).map_err(|e| e.to_string())?;
+                Ok(
+                    json!({ "success": true, "beep": "dispatched", "frequency": freq, "duration_ms": duration }),
+                )
+            }
+
+            "cu_audio_volume" => {
+                if let Some(set_val) = args.get("set_percent").and_then(|v| v.as_u64()) {
+                    let _ = audio::set_volume(set_val as u32);
+                }
+                let vol = audio::get_volume().map_err(|e| e.to_string())?;
+                let mute = audio::get_mute().unwrap_or(false);
+                Ok(json!({ "volume_percent": vol, "is_muted": mute }))
+            }
+
+            "cu_sysinfo" => match system::get_system_info() {
+                Ok(info) => Ok(json!({ "sysinfo": info })),
+                Err(e) => Err(e.to_string()),
+            },
+
+            "cu_resolve_association" => {
+                let target = args.get("target").and_then(|v| v.as_str()).unwrap_or("");
+                let exe = system::resolve_file_association(target).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "target": target, "executable": exe }))
+            }
+
+            "cu_system_sound" => {
+                let sound = args
+                    .get("sound")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("default");
+                system::play_system_sound(sound).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "played": sound }))
+            }
+
+            "cu_special_folder" => {
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("desktop");
+                let path = system::get_special_folder(name).map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "name": name, "path": path }))
+            }
+
+            "cu_check_modal" => {
+                let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).unwrap_or(0) as isize;
+                let modal = window::get_blocking_modal(hwnd).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "has_blocking_modal": modal.is_some(),
+                    "modal": modal
+                }))
+            }
+
+            "cu_browser_open" => {
+                let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                if url.trim().is_empty() {
+                    return Err("Missing required 'url' argument".into());
+                }
+                let browser_exe = args.get("browser").and_then(|v| v.as_str());
+                let new_window = args
+                    .get("new_window")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let st =
+                    browser::open_url(url, browser_exe, new_window).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "normalized_url": browser::normalize_url_or_query(url),
+                    "browser_state": st
+                }))
+            }
+
+            "cu_browser_navigate" => {
+                let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                if url.trim().is_empty() {
+                    return Err("Missing required 'url' argument".into());
+                }
+                let new_tab = args
+                    .get("new_tab")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let wait_load_ms = args
+                    .get("wait_load_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(2000);
+                let st =
+                    browser::navigate(url, new_tab, wait_load_ms).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "normalized_url": browser::normalize_url_or_query(url),
+                    "browser_state": st
+                }))
+            }
+
+            "cu_browser_search" => {
+                let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+                if query.trim().is_empty() {
+                    return Err("Missing required 'query' argument".into());
+                }
+                let engine = args.get("engine").and_then(|v| v.as_str());
+                let new_tab = args
+                    .get("new_tab")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let st = browser::search_web(query, engine, new_tab).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "search_url": browser::build_search_url(query, engine),
+                    "browser_state": st
+                }))
+            }
+
+            "cu_browser_action" => {
+                let act = args
+                    .get("action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("new_tab");
+                let tab_index = args
+                    .get("tab_index")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32);
+                let st = browser::browser_action(act, tab_index).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "action": act,
+                    "browser_state": st
+                }))
+            }
+
+            "cu_browser_get_state" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|v| v as isize);
+                let fallback_clip = args
+                    .get("fallback_clipboard")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let mut st = browser::get_browser_state(hwnd).map_err(|e| e.to_string())?;
+                if st.active_url.is_none() && fallback_clip {
+                    if let Ok(Some(u)) = browser::get_active_url(Some(st.hwnd), true) {
+                        st.active_url = Some(u);
+                    }
+                }
+                Ok(json!({
+                    "success": true,
+                    "browser_state": st
+                }))
+            }
+
+            "cu_browser_read_page" => {
+                let hwnd = args
+                    .get("hwnd")
+                    .and_then(|v| v.as_i64())
+                    .map(|v| v as isize);
+                let max_items = args
+                    .get("max_items")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(120) as usize;
+                if let Some(find_txt) = args
+                    .get("find_text")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                {
+                    let _ = browser::find_in_page(find_txt);
+                }
+                let page =
+                    browser::read_page_content(hwnd, max_items).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "page": page
+                }))
+            }
+
+            "cu_diagnostics" => {
+                let report = crate::diagnostics::run_diagnostics();
+                Ok(json!(report))
+            }
+
+            "cu_safety_policy" => {
+                if let Some(mode_str) = args.get("mode").and_then(|v| v.as_str()) {
+                    let parsed = crate::policy::SafetyMode::parse(mode_str)
+                        .ok_or_else(|| format!("Invalid safety mode '{}'", mode_str))?;
+                    env.policy_mut().mode = parsed;
+                }
+                if let Some(arr) = args.get("allow_apps").and_then(|v| v.as_array()) {
+                    env.policy_mut().allow_apps = arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect();
+                }
+                if let Some(arr) = args.get("block_apps").and_then(|v| v.as_array()) {
+                    env.policy_mut().block_apps = arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect();
+                }
+                if let Some(b) = args.get("guard_terminals").and_then(|v| v.as_bool()) {
+                    env.policy_mut().guard_terminals = b;
+                }
+                if let Some(b) = args.get("guard_passwords").and_then(|v| v.as_bool()) {
+                    env.policy_mut().guard_passwords = b;
+                }
+                if let Some(b) = args
+                    .get("guard_non_tabbed_shortcuts")
+                    .and_then(|v| v.as_bool())
+                {
+                    env.policy_mut().guard_non_tabbed_shortcuts = b;
+                }
+                if let Some(b) = args
+                    .get("revalidate_before_click")
+                    .and_then(|v| v.as_bool())
+                {
+                    env.set_revalidate_before_click(b);
+                }
+                if let Some(n) = args.get("max_steps_per_batch").and_then(|v| v.as_u64()) {
+                    env.policy_mut().max_steps_per_batch = Some(n as usize);
+                }
+                Ok(json!({
+                    "policy": env.policy(),
+                    "revalidate_before_click": env.revalidate_before_click()
+                }))
+            }
+
+            "cu_human_takeover" => {
+                let act = args
+                    .get("action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("status");
+                if let Some(tol) = args.get("pointer_tolerance_px").and_then(|v| v.as_f64()) {
+                    env.takeover_mut().pointer_tolerance_px = tol.max(1.0);
+                }
+                match act {
+                    "enable" => {
+                        let hooks = args
+                            .get("install_hooks")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true);
+                        env.takeover_mut().enable(hooks);
+                    }
+                    "disable" => {
+                        env.takeover_mut().disable();
+                    }
+                    "pause" => {
+                        let reason = args
+                            .get("reason")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Paused via cu_human_takeover");
+                        env.takeover_mut().pause(reason);
+                    }
+                    "resume" => {
+                        env.takeover_mut().resume();
+                    }
+                    _ => {}
+                }
+                Ok(json!(env.takeover().status()))
+            }
+
+            "cu_focused_edit" => {
+                if let Some(text) = args.get("insert_text").and_then(|v| v.as_str()) {
+                    let route =
+                        crate::edit::insert_focused_text(text).map_err(|e| e.to_string())?;
+                    Ok(json!({
+                        "success": true,
+                        "inserted_chars": text.chars().count(),
+                        "route": route
+                    }))
+                } else {
+                    let info = crate::edit::inspect_focused_edit().map_err(|e| e.to_string())?;
+                    Ok(json!(info))
+                }
+            }
+
+            "cu_reveal_file" => {
+                let path = args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing 'path' argument")?;
+                let resolved = system::reveal_in_explorer(path).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "revealed_path": resolved
+                }))
+            }
+
+            "cu_telemetry" => {
+                let rec = crate::telemetry::global_telemetry();
+                if args.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    rec.reset();
+                }
+                if let Some(log_file) = args.get("log_file").and_then(|v| v.as_str()) {
+                    let include_text = args
+                        .get("include_text")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    rec.configure_file(std::path::Path::new(log_file), include_text)
+                        .map_err(|e| e.to_string())?;
+                }
+                let limit = args
+                    .get("recent_limit")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(20) as usize;
+                Ok(json!(rec.summary(limit)))
+            }
+
+            "cu_sync_schemas" => {
+                let count = sync_all_mcp_schemas().map_err(|e| e.to_string())?;
+                Ok(json!({ "success": true, "schemas_synced": count }))
+            }
+
+            unknown => Err(format!("Unknown tool: {}", unknown)),
         }
     })();
 
     let elapsed_ms = call_start.elapsed().as_millis() as u64;
-    let raw_text_arg = args.get("text").or_else(|| args.get("insert_text")).and_then(|v| v.as_str());
+    let raw_text_arg = args
+        .get("text")
+        .or_else(|| args.get("insert_text"))
+        .and_then(|v| v.as_str());
     crate::telemetry::global_telemetry().record(
         "mcp_tool",
         name,
@@ -2565,7 +3335,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                 })),
                 error: None,
             }
-        },
+        }
         Err(err_msg) => JsonRpcResponse {
             jsonrpc: "2.0",
             id,

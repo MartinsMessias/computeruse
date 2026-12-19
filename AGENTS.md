@@ -19,8 +19,8 @@ This document is the definitive engineering guide for AI coding agents and human
         ▼                                ▼                                ▼
   MCP Stdio Server                 Standalone CLI                   Rust Library API
   (`cu mcp` / `--sync`)            (`cu <subcommand>`)              (`ComputerUse`,
-  60 Tools • 5 Resources           JSON I/O & Compact DSL           `AgentEnvironment`,
-  Multi-Content PNG Blocks         (`cu exec "C x,y; T 'hi'"`)      `DynamicCanvas`, `SomSnapshot`)
+  66 Tools • 7 Resources           JSON I/O & Compact DSL           `AgentEnvironment`,
+  Multi-Content PNG Blocks         (`cu exec "C x,y; T 'hi'"`)      `SafetyPolicy`, `HumanTakeoverMonitor`)
 ```
 
 ### Core Architectural Invariants (The 4 Pillars):
@@ -46,10 +46,16 @@ This document is the definitive engineering guide for AI coding agents and human
 computeruse/
 ├── src/
 │   ├── lib.rs          # Crate root & high-level `ComputerUse` facade
-│   ├── mcp.rs          # MCP 2024-11-05 stdio server (60 Tools, 5 Resources, Prompts)
+│   ├── mcp.rs          # MCP 2024-11-05 stdio server (66 Tools, 7 Resources, Prompts)
 │   ├── browser.rs      # Native Browser Use (URL/tab control & UIA DOM page reader)
-│   ├── agent.rs        # `AgentEnvironment`, `AgentAction`, `UiDelta`, reactive sync
-│   ├── som.rs          # Set-of-Marks (`SomSnapshot`) UIA traversal & badge renderer
+│   ├── agent.rs        # `AgentEnvironment`, `AgentAction`, `UiDelta`, reactive sync, safety/takeover hooks
+│   ├── policy.rs       # `SafetyPolicy`, risk classification, terminal/password/tabbed-app guardrails
+│   ├── takeover.rs     # `HumanTakeoverMonitor`, low-level WH_MOUSE_LL/WH_KEYBOARD_LL hooks ignoring CU_OWN_INPUT_TAG
+│   ├── recovery.rs     # `StallDetector` & `DuplicateActionGuard` for loop/retry safety
+│   ├── diagnostics.rs  # `DiagnosticsReport` (`cu doctor`) bounded DPI/UIA/UIPI/capture probe
+│   ├── edit.rs         # Focused edit inspection & Win32 `EM_REPLACESEL` fast-path insertion
+│   ├── telemetry.rs    # Privacy-first monotonic latency telemetry (`--timings`, p50/p95/max)
+│   ├── som.rs          # Set-of-Marks (`SomSnapshot`), target revalidation (`StaleTargetReason`) & badge renderer
 │   ├── uia.rs          # Windows UI Automation COM queries, 4-tier fuzzy search, text reader
 │   ├── canvas.rs       # `DynamicCanvas` detector & parametric vector/pointillist engine
 │   ├── window.rs       # Win32/UWP window management, snap, Save As macro, modal check
@@ -83,11 +89,13 @@ computeruse/
 Before committing or pushing any changes, run all quality gates locally:
 
 ```sh
-# 1. Fast type & borrow check (must produce 0 warnings / 0 errors)
-cargo check
+# 1. Format & strict lint across all targets (0 warnings / 0 errors)
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 
-# 2. Full integration test battery (26 tests covering all 4 Pillars)
-cargo test --test integration
+# 2. Unit & full integration test battery (12 unit + 38 integration tests)
+cargo test --lib
+cargo test --test integration -- --test-threads=1
 
 # 3. Release binary build
 cargo build --release

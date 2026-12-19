@@ -42,9 +42,18 @@ fn probe_uia_bounded(timeout: Duration) -> (bool, u64) {
     let start = Instant::now();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let ok = uiautomation::core::UIAutomation::new()
-            .and_then(|a| a.get_root_element())
-            .is_ok();
+        let _ = desktop::attach_thread_to_input_desktop();
+        let mut ok = false;
+        for _ in 0..5 {
+            if uiautomation::core::UIAutomation::new()
+                .and_then(|a| a.get_root_element())
+                .is_ok()
+            {
+                ok = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = tx.send(ok);
     });
     match rx.recv_timeout(timeout) {
@@ -85,17 +94,18 @@ pub fn run_diagnostics() -> DiagnosticsReport {
         .to_string();
     let is_elevated = desktop::is_current_process_elevated();
 
-    let elevated_blocking_windows: Vec<ElevatedWindowSummary> = window::list_elevated_visible_windows()
-        .into_iter()
-        .take(12)
-        .map(|w| ElevatedWindowSummary {
-            hwnd: w.hwnd,
-            pid: w.pid,
-            process_name: window::process_name_for_pid(w.pid)
-                .unwrap_or_else(|| format!("PID {}", w.pid)),
-            title: w.title,
-        })
-        .collect();
+    let elevated_blocking_windows: Vec<ElevatedWindowSummary> =
+        window::list_elevated_visible_windows()
+            .into_iter()
+            .take(12)
+            .map(|w| ElevatedWindowSummary {
+                hwnd: w.hwnd,
+                pid: w.pid,
+                process_name: window::process_name_for_pid(w.pid)
+                    .unwrap_or_else(|| format!("PID {}", w.pid)),
+                title: w.title,
+            })
+            .collect();
 
     let mut warnings = Vec::new();
     if !input_desktop_open {

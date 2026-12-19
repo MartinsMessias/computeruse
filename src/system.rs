@@ -5,7 +5,7 @@ use windows::core::PCWSTR;
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetLogicalDriveStringsW};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::{
-    GlobalMemoryStatusEx, GetTickCount64, MEMORYSTATUSEX,
+    GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
 
 /// Resolves a file extension or URI protocol scheme to its associated executable or default application.
@@ -59,7 +59,8 @@ pub fn play_system_sound(sound_type: &str) -> Result<()> {
 
 /// Query standard Windows environment variables or system-wide settings.
 pub fn get_env_var(name: &str) -> Result<String> {
-    std::env::var(name).map_err(|_| CuError::NotFound(format!("Environment variable '{}' not set", name)))
+    std::env::var(name)
+        .map_err(|_| CuError::NotFound(format!("Environment variable '{}' not set", name)))
 }
 
 windows::core::link!("user32.dll" "system" fn LockWorkStation() -> windows::core::BOOL);
@@ -144,7 +145,9 @@ pub fn get_drives() -> Result<Vec<DriveInfo>> {
                 Some(&mut free_available),
                 Some(&mut total_bytes),
                 Some(&mut total_free),
-            ).is_ok() {
+            )
+            .is_ok()
+            {
                 drives.push(DriveInfo {
                     name: drive_str.trim_end_matches('\\').to_string(),
                     total_bytes,
