@@ -163,7 +163,14 @@ pub fn focus_window(hwnd: isize) -> Result<()> {
         let _ = SetWindowPos(frame_h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 
         let ok = SetForegroundWindow(frame_h);
-        if !ok.as_bool() {
+        if !ok.as_bool() || GetForegroundWindow() != frame_h {
+            // Try Airglide's zero-delta tagged mouse move trick first: satisfies Windows'
+            // foreground lock without delivering an Alt press that could open app ribbon/menu tips.
+            let _ = crate::mouse::send_zero_delta_move();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            let _ = SetForegroundWindow(frame_h);
+        }
+        if GetForegroundWindow() != frame_h {
             crate::keyboard::key_press("alt").ok();
             std::thread::sleep(std::time::Duration::from_millis(30));
             let _ = SetForegroundWindow(frame_h);
@@ -415,6 +422,111 @@ pub fn get_blocking_modal(target_hwnd: isize) -> Result<Option<WindowInfo>> {
         }
     }
     Ok(None)
+}
+
+/// Resolves the executable image basename (e.g. `"notepad.exe"`) for a given PID.
+pub fn process_name_for_pid(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 520];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            h,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(h);
+        if !ok || len == 0 {
+            return None;
+        }
+        let full = String::from_utf16_lossy(&buf[..len as usize]);
+        std::path::Path::new(&full)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_string())
+            .or(Some(full))
+    }
+}
+
+/// Pre-input hit-test verification: confirms that a screen coordinate `point` actually hits
+/// `expected_hwnd` (or an owned popup/window belonging to the same process) rather than an
+/// unexpected occluding window, notification toast, or UAC dialog.
+pub fn verify_point_hits_window(point: crate::types::Point, expected_hwnd: isize) -> Result<()> {
+    if expected_hwnd == 0 {
+        return Ok(());
+    }
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, WindowFromPoint, GA_ROOT, GA_ROOTOWNER,
+    };
+    unsafe {
+        let exp_h = HWND(expected_hwnd as *mut _);
+        if !IsWindow(Some(exp_h)).as_bool() {
+            return Err(CuError::StaleTarget(format!(
+                "Target window HWND {} no longer exists",
+                expected_hwnd
+            )));
+        }
+        let mut expected_pid: u32 = 0;
+        GetWindowThreadProcessId(exp_h, Some(&mut expected_pid));
+
+        let hit_raw = WindowFromPoint(POINT {
+            x: point.x,
+            y: point.y,
+        });
+        if hit_raw.0.is_null() {
+            return Err(CuError::StaleTarget(format!(
+                "No window found at screen point ({}, {})",
+                point.x, point.y
+            )));
+        }
+        let hit_root = GetAncestor(hit_raw, GA_ROOT);
+        let hit_owner = GetAncestor(hit_raw, GA_ROOTOWNER);
+        let exp_root = GetAncestor(exp_h, GA_ROOT);
+        let exp_owner = GetAncestor(exp_h, GA_ROOTOWNER);
+
+        if hit_root == exp_root || hit_owner == exp_owner || hit_raw == exp_h {
+            return Ok(());
+        }
+
+        let mut hit_pid: u32 = 0;
+        GetWindowThreadProcessId(hit_root, Some(&mut hit_pid));
+        if expected_pid != 0 && hit_pid == expected_pid {
+            return Ok(());
+        }
+
+        let occluder = build_window_info(hit_root);
+        let proc_name = process_name_for_pid(occluder.pid)
+            .unwrap_or_else(|| format!("PID {}", occluder.pid));
+        Err(CuError::StaleTarget(format!(
+            "Point ({}, {}) is occluded by \"{}\" ({}, HWND {}) instead of expected HWND {}",
+            point.x, point.y, occluder.title, proc_name, occluder.hwnd, expected_hwnd
+        )))
+    }
+}
+
+/// Lists visible top-level windows running at a higher Windows integrity level than the current process
+/// (windows that Windows UIPI will block from receiving `SendInput`).
+pub fn list_elevated_visible_windows() -> Vec<WindowInfo> {
+    if crate::desktop::is_current_process_elevated() {
+        return Vec::new();
+    }
+    list_windows(true)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|w| w.pid != 0 && !crate::desktop::can_drive_process(w.pid))
+        .collect()
 }
 
 #[allow(dead_code)]

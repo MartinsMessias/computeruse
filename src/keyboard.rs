@@ -40,7 +40,7 @@ pub fn make_keyboard_input(vk: u16, scan: u16, flags: u32) -> INPUT {
                 wScan: final_scan,
                 dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS(final_flags),
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: crate::desktop::CU_OWN_INPUT_TAG,
             },
         },
     }
@@ -203,25 +203,60 @@ pub fn key_up(name: &str) -> Result<()> {
     send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0))
 }
 
+/// RAII guard ensuring all pressed virtual keys are released in reverse order on drop.
+struct KeyReleaseGuard {
+    pressed: Vec<u16>,
+}
+
+impl KeyReleaseGuard {
+    fn new() -> Self {
+        Self {
+            pressed: Vec::new(),
+        }
+    }
+
+    fn press(&mut self, vk: u16) -> Result<()> {
+        send_key(make_keyboard_input(vk, 0, 0))?;
+        self.pressed.push(vk);
+        Ok(())
+    }
+
+    fn release_all(mut self) -> Result<()> {
+        let mut last_err = None;
+        for vk in self.pressed.drain(..).rev() {
+            if let Err(e) = send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0)) {
+                last_err = Some(e);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        match last_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for KeyReleaseGuard {
+    fn drop(&mut self) {
+        for vk in self.pressed.drain(..).rev() {
+            let _ = send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0));
+        }
+    }
+}
+
 pub fn hotkey(keys: &[String]) -> Result<()> {
-    // press modifiers first
     let mut resolved: Vec<u16> = Vec::new();
     for k in keys {
         let vk = resolve_vk(k).ok_or_else(|| CuError::InvalidArg(format!("unknown key: {}", k)))?;
         resolved.push(vk);
     }
-    // down all
+    let mut guard = KeyReleaseGuard::new();
     for &vk in &resolved {
-        send_key(make_keyboard_input(vk, 0, 0))?;
+        guard.press(vk)?;
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     std::thread::sleep(std::time::Duration::from_millis(40));
-    // up in reverse
-    for &vk in resolved.iter().rev() {
-        send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0))?;
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    Ok(())
+    guard.release_all()
 }
 
 pub fn combo_str(s: &str) -> Result<()> {
@@ -230,25 +265,24 @@ pub fn combo_str(s: &str) -> Result<()> {
 }
 
 /// Hold modifier keys (`ctrl`, `shift`, `alt`, `win`) while executing an arbitrary closure (e.g. modified click, drag, or scroll),
-/// guaranteeing modifier release even if the closure returns an error.
+/// guaranteeing modifier release even if the closure returns an error or panics.
 pub fn with_modifiers<F, R>(modifiers: &[String], f: F) -> Result<R>
 where
     F: FnOnce() -> Result<R>,
 {
     let mut resolved: Vec<u16> = Vec::new();
     for k in modifiers {
-        let vk = resolve_vk(k).ok_or_else(|| CuError::InvalidArg(format!("unknown modifier key: {}", k)))?;
+        let vk = resolve_vk(k)
+            .ok_or_else(|| CuError::InvalidArg(format!("unknown modifier key: {}", k)))?;
         resolved.push(vk);
     }
+    let mut guard = KeyReleaseGuard::new();
     for &vk in &resolved {
-        send_key(make_keyboard_input(vk, 0, 0))?;
+        guard.press(vk)?;
         std::thread::sleep(std::time::Duration::from_millis(12));
     }
     let res = f();
-    for &vk in resolved.iter().rev() {
-        let _ = send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0));
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let _ = guard.release_all();
     res
 }
 

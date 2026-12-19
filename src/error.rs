@@ -14,6 +14,16 @@ pub enum CuError {
     InvalidArg(String),
     #[error("clipboard error: {0}")]
     Clipboard(String),
+    #[error("permission denied: {0}")]
+    PermissionDenied(String),
+    #[error("stale target: {0}")]
+    StaleTarget(String),
+    #[error("blocked by safety policy: {0}")]
+    PolicyBlocked(String),
+    #[error("paused due to human takeover: {0}")]
+    HumanTakeover(String),
+    #[error("agent loop stalled: {0}")]
+    Stalled(String),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("utf8 error: {0}")]

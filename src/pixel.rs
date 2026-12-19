@@ -143,11 +143,138 @@ pub fn count_color_ratio(
     Ok((matched as f64) / total_pixels)
 }
 
+/// Quantitative visual difference between two downsampled grayscale grids (inspired by Airglide's `PixelDiff`).
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, Default)]
+pub struct PixelDiff {
+    pub total_pixels: usize,
+    pub changed_pixels: usize,
+    pub ratio: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region_changed_pixels: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region_total_pixels: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region_ratio: Option<f64>,
+}
+
+/// Normalized rectangle (`0.0..=1.0`) for focused visual-diff subregions.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct NormalizedRegion {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl PixelDiff {
+    /// Computes the grayscale pixel diff ratio between two equal-length luma buffers (`grid_w * grid_h`).
+    /// Pixels whose absolute luma delta exceeds `threshold` (e.g., `12`) count as changed.
+    pub fn compute(
+        before: &[u8],
+        after: &[u8],
+        grid_w: usize,
+        grid_h: usize,
+        threshold: u8,
+        focus: Option<NormalizedRegion>,
+    ) -> Self {
+        if before.is_empty() || before.len() != after.len() {
+            return Self::default();
+        }
+        let mut changed = 0usize;
+        for (&a, &b) in before.iter().zip(after.iter()) {
+            if a.abs_diff(b) > threshold {
+                changed += 1;
+            }
+        }
+        let ratio = (changed as f64) / (before.len() as f64);
+
+        let (region_changed_pixels, region_total_pixels, region_ratio) =
+            if let Some(area) = focus {
+                if grid_w > 0 && grid_h > 0 && before.len() == grid_w * grid_h {
+                    let x0 = ((area.x.clamp(0.0, 1.0) * grid_w as f64).floor() as usize)
+                        .min(grid_w - 1);
+                    let y0 = ((area.y.clamp(0.0, 1.0) * grid_h as f64).floor() as usize)
+                        .min(grid_h - 1);
+                    let x1 = (((area.x + area.width).clamp(0.0, 1.0) * grid_w as f64).ceil()
+                        as usize)
+                        .clamp(x0 + 1, grid_w);
+                    let y1 = (((area.y + area.height).clamp(0.0, 1.0) * grid_h as f64).ceil()
+                        as usize)
+                        .clamp(y0 + 1, grid_h);
+                    let mut inside = 0usize;
+                    let mut total = 0usize;
+                    for y in y0..y1 {
+                        let row = y * grid_w;
+                        for x in x0..x1 {
+                            total += 1;
+                            if before[row + x].abs_diff(after[row + x]) > threshold {
+                                inside += 1;
+                            }
+                        }
+                    }
+                    if total > 0 {
+                        (Some(inside), Some(total), Some(inside as f64 / total as f64))
+                    } else {
+                        (None, None, None)
+                    }
+                } else {
+                    (None, None, None)
+                }
+            } else {
+                (None, None, None)
+            };
+
+        Self {
+            total_pixels: before.len(),
+            changed_pixels: changed,
+            ratio,
+            region_changed_pixels,
+            region_total_pixels,
+            region_ratio,
+        }
+    }
+
+    /// Returns `true` when either the whole-region ratio or the focused subregion ratio exceeds thresholds.
+    pub fn exceeds(&self, min_ratio: f64, min_region_ratio: f64) -> bool {
+        self.ratio >= min_ratio
+            || self
+                .region_ratio
+                .map(|r| r >= min_region_ratio)
+                .unwrap_or(false)
+    }
+}
+
+/// Captures a downsampled `grid_w x grid_h` grayscale luma sample (default `128x80`, 1 byte/pixel)
+/// directly from a single GDI BitBlt buffer for ultra-fast noise-tolerant visual diffing.
+pub fn capture_luma_grid(region: Rect, grid_w: usize, grid_h: usize) -> Result<Vec<u8>> {
+    let gw = grid_w.max(1);
+    let gh = grid_h.max(1);
+    let w = region.width.max(1) as usize;
+    let h = region.height.max(1) as usize;
+    let buf = capture_raw_bgra(region)?;
+    let mut out = vec![0u8; gw * gh];
+    for gy in 0..gh {
+        let sy = (gy * h) / gh;
+        for gx in 0..gw {
+            let sx = (gx * w) / gw;
+            let idx = (sy * w + sx) * 4;
+            if idx + 2 < buf.len() {
+                let b = buf[idx] as u16;
+                let g = buf[idx + 1] as u16;
+                let r = buf[idx + 2] as u16;
+                out[gy * gw + gx] = ((r + 2 * g + b) / 4) as u8;
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Computes a fast 64-bit FNV-1a visual fingerprint of a screen region (strided every 4th pixel).
 pub fn region_visual_checksum(region: Rect) -> Result<u64> {
     let buf = capture_raw_bgra(region)?;
     let mut hash: u64 = 0xcbf29ce484222325;
-    for chunk in buf.chunks_exact(16) {
+    let (chunks, _) = buf.as_chunks::<16>();
+    for chunk in chunks {
         hash ^= (chunk[0] as u64) | ((chunk[1] as u64) << 8) | ((chunk[2] as u64) << 16);
         hash = hash.wrapping_mul(0x100000001b3);
     }

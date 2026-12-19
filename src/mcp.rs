@@ -1540,7 +1540,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
         "cu_canvas_draw" => {
             let hwnd = args.get("hwnd").and_then(|v| v.as_i64()).map(|h| h as isize)
                 .unwrap_or_else(|| {
-                    if let Some(ref som) = env.last_som() {
+                    if let Some(som) = env.last_som() {
                         som.hwnd
                     } else if let Ok(win) = window::foreground_window() {
                         win.hwnd
@@ -1563,13 +1563,13 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
 
                 // Select tool if requested, or auto-select Pencil in Paint if no tool specified
                 if let Some(tool_name) = args.get("tool").and_then(|v| v.as_str()) {
-                    if let Some(ref som) = env.last_som() {
+                    if let Some(som) = env.last_som() {
                         if let Some(el) = som.find_by_name(tool_name) {
                             let _ = mouse::click(MouseButton::Left, Some(el.center));
                             std::thread::sleep(std::time::Duration::from_millis(80));
                         }
                     }
-                } else if let Some(ref som) = env.last_som() {
+                } else if let Some(som) = env.last_som() {
                     if let Some(el) = som.elements.iter().find(|e| e.automation_id == "PencilTool" || (e.name == "Pencil" && e.control_type == "Button")) {
                         let _ = mouse::click(MouseButton::Left, Some(el.center));
                         std::thread::sleep(std::time::Duration::from_millis(80));
@@ -1578,7 +1578,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
 
                 // Select color if requested
                 if let Some(color_name) = args.get("color").or_else(|| args.get("color_name")).and_then(|v| v.as_str()) {
-                    if let Some(ref som) = env.last_som() {
+                    if let Some(som) = env.last_som() {
                         if let Some(el) = som.find_by_name(color_name) {
                             let _ = mouse::click(MouseButton::Left, Some(el.center));
                             std::thread::sleep(std::time::Duration::from_millis(80));
@@ -1597,7 +1597,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                                 
                                 // On-the-fly color change (accepts "color" or "color_name")
                                 if let Some(col) = cmd.get("color").or_else(|| cmd.get("color_name")).and_then(|v| v.as_str()) {
-                                    if let Some(ref som) = env.last_som() {
+                                    if let Some(som) = env.last_som() {
                                         if let Some(el) = som.find_by_name(col) {
                                             let _ = mouse::click(MouseButton::Left, Some(el.center));
                                             std::thread::sleep(std::time::Duration::from_millis(90));
@@ -1609,7 +1609,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                                     "fill" => {
                                         let fx = cmd.get("x").or_else(|| cmd.get("cx")).and_then(|v| v.as_f64()).unwrap_or(0.5);
                                         let fy = cmd.get("y").or_else(|| cmd.get("cy")).and_then(|v| v.as_f64()).unwrap_or(0.5);
-                                        if let Some(ref som) = env.last_som() {
+                                        if let Some(som) = env.last_som() {
                                             if let Some(fill_el) = som.find_by_name("Fill") {
                                                 let _ = mouse::click(MouseButton::Left, Some(fill_el.center));
                                                 std::thread::sleep(std::time::Duration::from_millis(80));
@@ -1816,7 +1816,7 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
             let _ = keyboard::key_press("delete");
             std::thread::sleep(std::time::Duration::from_millis(120));
             // Automatically restore Pencil tool if present in last_som so Paint doesn't stay in Selection mode
-            if let Some(ref som) = env.last_som() {
+            if let Some(som) = env.last_som() {
                 if let Some(el) = som.elements.iter().find(|e| e.automation_id == "PencilTool" || (e.name == "Pencil" && e.control_type == "Button")) {
                     let _ = mouse::click(MouseButton::Left, Some(el.center));
                     std::thread::sleep(std::time::Duration::from_millis(80));

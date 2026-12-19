@@ -290,10 +290,8 @@ fn collect_text_recursive(
         return;
     }
     let name = crate::som::clean_ui_text(&el.get_name().unwrap_or_default());
-    if !name.is_empty() {
-        if out.last() != Some(&name) {
-            out.push(name.clone());
-        }
+    if !name.is_empty() && out.last() != Some(&name) {
+        out.push(name.clone());
     }
     if let Ok(ct) = el.get_control_type() {
         if matches!(

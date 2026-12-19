@@ -1,3 +1,4 @@
+use crate::desktop::CU_OWN_INPUT_TAG;
 use crate::error::{CuError, Result};
 use crate::screen::{cursor_position, set_cursor_position};
 use crate::types::{MouseButton, Point};
@@ -5,14 +6,17 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
-    MOUSEINPUT,
+    MOUSEINPUT, MOUSE_EVENT_FLAGS,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
 
-fn send_mouse(input: MOUSEINPUT) -> Result<()> {
+fn send_mouse(mut input: MOUSEINPUT) -> Result<()> {
     let _ = crate::desktop::attach_thread_to_input_desktop();
+    if input.dwExtraInfo == 0 {
+        input.dwExtraInfo = CU_OWN_INPUT_TAG;
+    }
     unsafe {
         let inp = INPUT {
             r#type: INPUT_MOUSE,
@@ -27,6 +31,20 @@ fn send_mouse(input: MOUSEINPUT) -> Result<()> {
     Ok(())
 }
 
+/// Sends a zero-delta tagged `MOUSEEVENTF_MOVE` event so Windows treats this process as the
+/// most recent input sender without clicking, moving the cursor, or sending any keystrokes.
+/// Used by `window::focus_window` before resorting to an `Alt` press.
+pub fn send_zero_delta_move() -> Result<()> {
+    send_mouse(MOUSEINPUT {
+        dx: 0,
+        dy: 0,
+        mouseData: 0,
+        dwFlags: MOUSEEVENTF_MOVE,
+        time: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
+    })
+}
+
 fn button_flags(btn: MouseButton, down: bool) -> (u32, u32) {
     match (btn, down) {
         (MouseButton::Left, true) => (MOUSEEVENTF_LEFTDOWN.0, 0),
@@ -38,7 +56,34 @@ fn button_flags(btn: MouseButton, down: bool) -> (u32, u32) {
     }
 }
 
-/// Maps physical screen coordinates (including negative multi-monitor offsets) to [0..65535] across the entire virtual desktop.
+/// RAII guard that guarantees a held mouse button is released if a drag or long-click exits early.
+struct MouseButtonGuard {
+    btn: MouseButton,
+    active: bool,
+}
+
+impl MouseButtonGuard {
+    fn press(btn: MouseButton) -> Result<Self> {
+        mouse_down(btn)?;
+        Ok(Self { btn, active: true })
+    }
+
+    fn release(mut self) -> Result<()> {
+        self.active = false;
+        mouse_up(self.btn)
+    }
+}
+
+impl Drop for MouseButtonGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = mouse_up(self.btn);
+            self.active = false;
+        }
+    }
+}
+
+/// Maps physical screen coordinates (including negative multi-monitor offsets) to `[0..65535]` across the entire virtual desktop.
 pub fn normalized_virtual_coords(p: Point) -> (i32, i32) {
     crate::desktop::enable_per_monitor_dpi_v2();
     unsafe {
@@ -62,8 +107,10 @@ pub fn normalized_virtual_coords(p: Point) -> (i32, i32) {
     (0, 0)
 }
 
+/// Moves the hardware pointer to `p` using a tagged virtual-desktop `SendInput` event so hover
+/// listeners and takeover monitors observe it, then verifies landing via `GetCursorPos` and
+/// corrects any 1px DPI-scaling rounding via `SetCursorPos`.
 pub fn move_to(p: Point) -> Result<()> {
-    set_cursor_position(p)?;
     let (norm_x, norm_y) = normalized_virtual_coords(p);
     let _ = send_mouse(MOUSEINPUT {
         dx: norm_x,
@@ -71,14 +118,23 @@ pub fn move_to(p: Point) -> Result<()> {
         mouseData: 0,
         dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
         time: 0,
-        dwExtraInfo: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
     });
+    if let Ok(actual) = cursor_position() {
+        if actual.x == p.x && actual.y == p.y {
+            return Ok(());
+        }
+    }
+    set_cursor_position(p)?;
     Ok(())
 }
 
 pub fn move_relative(dx: i32, dy: i32) -> Result<Point> {
     let cur = cursor_position()?;
-    let np = Point { x: cur.x + dx, y: cur.y + dy };
+    let np = Point {
+        x: cur.x + dx,
+        y: cur.y + dy,
+    };
     move_to(np)?;
     Ok(np)
 }
@@ -98,18 +154,24 @@ pub fn click(btn: MouseButton, p: Option<Point>) -> Result<()> {
         dx: norm_x,
         dy: norm_y,
         mouseData: 0,
-        dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS(down_flag) | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE | MOUSEEVENTF_VIRTUALDESK,
+        dwFlags: MOUSE_EVENT_FLAGS(down_flag)
+            | MOUSEEVENTF_ABSOLUTE
+            | MOUSEEVENTF_MOVE
+            | MOUSEEVENTF_VIRTUALDESK,
         time: 0,
-        dwExtraInfo: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
     })?;
     std::thread::sleep(std::time::Duration::from_millis(45));
     send_mouse(MOUSEINPUT {
         dx: norm_x,
         dy: norm_y,
         mouseData: 0,
-        dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS(up_flag) | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE | MOUSEEVENTF_VIRTUALDESK,
+        dwFlags: MOUSE_EVENT_FLAGS(up_flag)
+            | MOUSEEVENTF_ABSOLUTE
+            | MOUSEEVENTF_MOVE
+            | MOUSEEVENTF_VIRTUALDESK,
         time: 0,
-        dwExtraInfo: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
     })?;
     std::thread::sleep(std::time::Duration::from_millis(20));
     Ok(())
@@ -163,9 +225,9 @@ pub fn long_click(btn: MouseButton, p: Option<Point>, duration_ms: u64) -> Resul
         move_to(pt)?;
         std::thread::sleep(std::time::Duration::from_millis(30));
     }
-    mouse_down(btn)?;
+    let guard = MouseButtonGuard::press(btn)?;
     std::thread::sleep(std::time::Duration::from_millis(duration_ms.max(50)));
-    mouse_up(btn)?;
+    guard.release()?;
     Ok(())
 }
 
@@ -192,7 +254,12 @@ pub fn drag_modified(from: Point, to: Point, btn: MouseButton, modifiers: &[Stri
 }
 
 /// Scroll at a specific `(x, y)` target (moving the cursor there first if provided) with optional keyboard modifiers (e.g. `Ctrl+Scroll` to zoom).
-pub fn scroll_at(amount: i32, horizontal: bool, p: Option<Point>, modifiers: &[String]) -> Result<()> {
+pub fn scroll_at(
+    amount: i32,
+    horizontal: bool,
+    p: Option<Point>,
+    modifiers: &[String],
+) -> Result<()> {
     if let Some(pt) = p {
         move_to(pt)?;
         std::thread::sleep(std::time::Duration::from_millis(25));
@@ -212,9 +279,12 @@ pub fn mouse_down(btn: MouseButton) -> Result<()> {
         dx: norm_x,
         dy: norm_y,
         mouseData: 0,
-        dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS(flag) | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE | MOUSEEVENTF_VIRTUALDESK,
+        dwFlags: MOUSE_EVENT_FLAGS(flag)
+            | MOUSEEVENTF_ABSOLUTE
+            | MOUSEEVENTF_MOVE
+            | MOUSEEVENTF_VIRTUALDESK,
         time: 0,
-        dwExtraInfo: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
     })
 }
 
@@ -226,46 +296,54 @@ pub fn mouse_up(btn: MouseButton) -> Result<()> {
         dx: norm_x,
         dy: norm_y,
         mouseData: 0,
-        dwFlags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS(flag) | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE | MOUSEEVENTF_VIRTUALDESK,
+        dwFlags: MOUSE_EVENT_FLAGS(flag)
+            | MOUSEEVENTF_ABSOLUTE
+            | MOUSEEVENTF_MOVE
+            | MOUSEEVENTF_VIRTUALDESK,
         time: 0,
-        dwExtraInfo: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
     })
 }
 
 pub fn drag(from: Point, to: Point, btn: MouseButton) -> Result<()> {
     move_to(from)?;
     std::thread::sleep(std::time::Duration::from_millis(40));
-    mouse_down(btn)?;
+    let guard = MouseButtonGuard::press(btn)?;
     std::thread::sleep(std::time::Duration::from_millis(60));
-    // move in steps
     let steps = 25;
     for i in 1..=steps {
         let t = i as f64 / steps as f64;
         let x = from.x as f64 + (to.x - from.x) as f64 * t;
         let y = from.y as f64 + (to.y - from.y) as f64 * t;
-        move_to(Point { x: x.round() as i32, y: y.round() as i32 })?;
+        move_to(Point {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        })?;
         std::thread::sleep(std::time::Duration::from_millis(8));
     }
     std::thread::sleep(std::time::Duration::from_millis(40));
-    mouse_up(btn)?;
+    guard.release()?;
     Ok(())
 }
 
 pub fn drag_fast(from: Point, to: Point, btn: MouseButton) -> Result<()> {
     move_to(from)?;
     std::thread::sleep(std::time::Duration::from_millis(25));
-    mouse_down(btn)?;
+    let guard = MouseButtonGuard::press(btn)?;
     std::thread::sleep(std::time::Duration::from_millis(30));
     let steps = 15;
     for i in 1..=steps {
         let t = i as f64 / steps as f64;
         let x = from.x as f64 + (to.x - from.x) as f64 * t;
         let y = from.y as f64 + (to.y - from.y) as f64 * t;
-        move_to(Point { x: x.round() as i32, y: y.round() as i32 })?;
+        move_to(Point {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        })?;
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     std::thread::sleep(std::time::Duration::from_millis(25));
-    mouse_up(btn)?;
+    guard.release()?;
     std::thread::sleep(std::time::Duration::from_millis(10));
     Ok(())
 }
@@ -283,7 +361,7 @@ pub fn stroke_continuous(pts: &[Point], btn: MouseButton) -> Result<()> {
         }
         move_to(p1)?;
         std::thread::sleep(std::time::Duration::from_millis(18));
-        mouse_down(btn)?;
+        let guard = MouseButtonGuard::press(btn)?;
         std::thread::sleep(std::time::Duration::from_millis(24));
 
         let dx = (p2.x - p1.x) as f64;
@@ -300,7 +378,7 @@ pub fn stroke_continuous(pts: &[Point], btn: MouseButton) -> Result<()> {
         }
 
         std::thread::sleep(std::time::Duration::from_millis(18));
-        mouse_up(btn)?;
+        guard.release()?;
         // Pause between segments so Paint commits the stroke and never triggers a double-click at the shared vertex
         std::thread::sleep(std::time::Duration::from_millis(18));
     }
@@ -317,25 +395,49 @@ pub fn stipple_points(pts: &[Point], dot_radius: i32, btn: MouseButton) -> Resul
     let r = dot_radius.clamp(5, 16);
     let r_d = ((r * 7) / 10).max(4);
 
-    let iter = pts.iter().chain(pts.first().into_iter());
+    let iter = pts.iter().chain(pts.first());
     for &p in iter {
         let chords = [
-            (Point { x: p.x, y: p.y - r }, Point { x: p.x, y: p.y + r }),
-            (Point { x: p.x - r, y: p.y }, Point { x: p.x + r, y: p.y }),
-            (Point { x: p.x + r_d, y: p.y - r_d }, Point { x: p.x - r_d, y: p.y + r_d }),
-            (Point { x: p.x - r_d, y: p.y - r_d }, Point { x: p.x + r_d, y: p.y + r_d }),
+            (
+                Point { x: p.x, y: p.y - r },
+                Point { x: p.x, y: p.y + r },
+            ),
+            (
+                Point { x: p.x - r, y: p.y },
+                Point { x: p.x + r, y: p.y },
+            ),
+            (
+                Point {
+                    x: p.x + r_d,
+                    y: p.y - r_d,
+                },
+                Point {
+                    x: p.x - r_d,
+                    y: p.y + r_d,
+                },
+            ),
+            (
+                Point {
+                    x: p.x - r_d,
+                    y: p.y - r_d,
+                },
+                Point {
+                    x: p.x + r_d,
+                    y: p.y + r_d,
+                },
+            ),
         ];
 
         for (start, end) in chords {
             move_to(start)?;
             std::thread::sleep(std::time::Duration::from_millis(8));
-            mouse_down(btn)?;
+            let guard = MouseButtonGuard::press(btn)?;
             std::thread::sleep(std::time::Duration::from_millis(12));
             move_to(p)?;
             std::thread::sleep(std::time::Duration::from_millis(6));
             move_to(end)?;
             std::thread::sleep(std::time::Duration::from_millis(10));
-            mouse_up(btn)?;
+            guard.release()?;
             std::thread::sleep(std::time::Duration::from_millis(8));
         }
     }
@@ -347,7 +449,7 @@ pub fn scroll(amount: i32, horizontal: bool) -> Result<()> {
     let delta = amount * 120;
     let flags = if horizontal {
         // MOUSEEVENTF_HWHEEL = 0x01000
-        windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS(0x01000)
+        MOUSE_EVENT_FLAGS(0x01000)
     } else {
         MOUSEEVENTF_WHEEL
     };
@@ -357,7 +459,7 @@ pub fn scroll(amount: i32, horizontal: bool) -> Result<()> {
         mouseData: delta as u32,
         dwFlags: flags,
         time: 0,
-        dwExtraInfo: 0,
+        dwExtraInfo: CU_OWN_INPUT_TAG,
     })
 }
 

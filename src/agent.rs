@@ -247,6 +247,7 @@ impl AgentEnvironment {
         // Capture Set-of-Marks snapshot of target window
         let som = capture_som(win.hwnd).unwrap_or(SomSnapshot {
             hwnd: win.hwnd,
+            pid: win.pid,
             title: win.title.clone(),
             window_rect: win.rect,
             elements: Vec::new(),

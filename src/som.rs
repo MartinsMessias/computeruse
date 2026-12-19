@@ -28,9 +28,42 @@ pub struct InteractiveElement {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SomSnapshot {
     pub hwnd: isize,
+    #[serde(default)]
+    pub pid: u32,
     pub title: String,
     pub window_rect: Rect,
     pub elements: Vec<InteractiveElement>,
+}
+
+/// Exact reason why a cached Set-of-Marks snapshot or element target is stale before input injection.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum StaleTargetReason {
+    WindowClosed { hwnd: isize },
+    ForegroundChanged { expected_hwnd: isize, actual_hwnd: isize, actual_title: String },
+    WindowMoved { dx: i32, dy: i32 },
+    WindowResized { dw: i32, dh: i32 },
+    Occluded { detail: String },
+    AccessDenied { detail: String },
+    MarkNotFound { mark_id: usize },
+}
+
+impl std::fmt::Display for StaleTargetReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::WindowClosed { hwnd } => write!(f, "target window HWND {} closed", hwnd),
+            Self::ForegroundChanged { expected_hwnd, actual_hwnd, actual_title } => write!(
+                f,
+                "foreground window changed from HWND {} to HWND {} (\"{}\")",
+                expected_hwnd, actual_hwnd, actual_title
+            ),
+            Self::WindowMoved { dx, dy } => write!(f, "target window moved by ({:+}, {:+}) px", dx, dy),
+            Self::WindowResized { dw, dh } => write!(f, "target window resized by ({:+}, {:+}) px", dw, dh),
+            Self::Occluded { detail } => write!(f, "target occluded: {}", detail),
+            Self::AccessDenied { detail } => write!(f, "access denied: {}", detail),
+            Self::MarkNotFound { mark_id } => write!(f, "mark [{}] not found in snapshot", mark_id),
+        }
+    }
 }
 
 /// Sanitizes UIA strings by stripping invisible Unicode bidi marks and collapsing newlines/tabs into single spaces.
@@ -143,6 +176,70 @@ impl SomSnapshot {
         self.elements.iter().find(|el| el.mark_id == mark_id)
     }
 
+    /// Revalidates that this snapshot's target window is still open, accessible via UIPI,
+    /// in the foreground (when `require_foreground` is true), and has not moved or resized beyond `tolerance_px`.
+    pub fn revalidate_window(
+        &self,
+        tolerance_px: i32,
+        require_foreground: bool,
+    ) -> std::result::Result<(), StaleTargetReason> {
+        if self.hwnd == 0 {
+            return Ok(());
+        }
+        if let Err(e) = crate::desktop::ensure_can_drive_window(self.hwnd) {
+            return Err(StaleTargetReason::AccessDenied {
+                detail: e.to_string(),
+            });
+        }
+        let live = window::find_window_by_hwnd(self.hwnd)
+            .map_err(|_| StaleTargetReason::WindowClosed { hwnd: self.hwnd })?;
+
+        if require_foreground {
+            if let Ok(fg) = window::foreground_window() {
+                if fg.hwnd != self.hwnd && (self.pid == 0 || fg.pid != self.pid) {
+                    return Err(StaleTargetReason::ForegroundChanged {
+                        expected_hwnd: self.hwnd,
+                        actual_hwnd: fg.hwnd,
+                        actual_title: fg.title,
+                    });
+                }
+            }
+        }
+
+        let tol = tolerance_px.max(0);
+        let dx = live.rect.x - self.window_rect.x;
+        let dy = live.rect.y - self.window_rect.y;
+        if dx.abs() > tol || dy.abs() > tol {
+            return Err(StaleTargetReason::WindowMoved { dx, dy });
+        }
+        let dw = (live.rect.width as i32) - (self.window_rect.width as i32);
+        let dh = (live.rect.height as i32) - (self.window_rect.height as i32);
+        if dw.abs() > tol || dh.abs() > tol {
+            return Err(StaleTargetReason::WindowResized { dw, dh });
+        }
+        Ok(())
+    }
+
+    /// Revalidates a specific `mark_id` right before clicking: checks window validity, geometry stability,
+    /// UIPI elevation access, and `WindowFromPoint` hit-test occlusion at the mark's center coordinate.
+    pub fn revalidate_mark(
+        &self,
+        mark_id: usize,
+        tolerance_px: i32,
+        require_foreground: bool,
+    ) -> std::result::Result<&InteractiveElement, StaleTargetReason> {
+        let el = self
+            .find_by_mark(mark_id)
+            .ok_or(StaleTargetReason::MarkNotFound { mark_id })?;
+        self.revalidate_window(tolerance_px, require_foreground)?;
+        if let Err(e) = window::verify_point_hits_window(el.center, self.hwnd) {
+            return Err(StaleTargetReason::Occluded {
+                detail: e.to_string(),
+            });
+        }
+        Ok(el)
+    }
+
     /// Clicks on an element by its mark identifier.
     pub fn click_mark(&self, mark_id: usize) -> Result<()> {
         let el = self
@@ -211,6 +308,7 @@ pub fn capture_som(hwnd: isize) -> Result<SomSnapshot> {
         Err(_) => {
             return Ok(SomSnapshot {
                 hwnd,
+                pid: win.pid,
                 title: win.title,
                 window_rect: win.rect,
                 elements: Vec::new(),
@@ -305,6 +403,7 @@ pub fn capture_som(hwnd: isize) -> Result<SomSnapshot> {
 
     Ok(SomSnapshot {
         hwnd,
+        pid: win.pid,
         title: display_title,
         window_rect: win.rect,
         elements,

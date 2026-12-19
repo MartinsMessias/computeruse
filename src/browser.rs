@@ -55,7 +55,7 @@ pub struct BrowserInput {
 
 const KNOWN_BROWSER_SIGNATURES: &[(&str, &str)] = &[
     ("google chrome", "Chrome"),
-    ("microsoft​ edge", "Edge"),
+    ("microsoft\u{200B} edge", "Edge"),
     ("microsoft edge", "Edge"),
     ("brave", "Brave"),
     ("mozilla firefox", "Firefox"),
@@ -568,7 +568,7 @@ pub fn read_page_content(target_hwnd: Option<isize>, max_items: usize) -> Result
 pub fn strip_browser_suffix(title: &str) -> String {
     let suffixes = [
         " - Google Chrome",
-        " - Microsoft​ Edge",
+        " - Microsoft\u{200B} Edge",
         " - Microsoft Edge",
         " - Brave",
         " — Mozilla Firefox",
@@ -637,10 +637,8 @@ fn scan_browser_chrome_uia(
     let auto_id = el.get_automation_id().unwrap_or_default().to_lowercase();
     let name_low = name.to_lowercase();
 
-    if ctrl_type == "TabItem" && !name.is_empty() && tabs.len() < 30 {
-        if !tabs.contains(&name) {
-            tabs.push(name.clone());
-        }
+    if ctrl_type == "TabItem" && !name.is_empty() && tabs.len() < 30 && !tabs.contains(&name) {
+        tabs.push(name.clone());
     }
 
     if active_url.is_none() && (ctrl_type == "Edit" || ctrl_type == "ComboBox" || ctrl_type == "Document") {
@@ -713,10 +711,8 @@ fn collect_web_dom_uia(
 
     match ctrl_type.as_str() {
         "Hyperlink" => {
-            if !name.is_empty() && links.len() < limit {
-                if !links.iter().any(|l| l.text == name) {
-                    links.push(BrowserLink { text: name, url: val });
-                }
+            if !name.is_empty() && links.len() < limit && !links.iter().any(|l| l.text == name) {
+                links.push(BrowserLink { text: name, url: val });
             }
         }
         "Edit" | "ComboBox" | "CheckBox" | "RadioButton" => {
@@ -738,12 +734,8 @@ fn collect_web_dom_uia(
                 headings.push(name);
             }
         }
-        "Text" => {
-            if name.len() >= 2 && text_blocks.len() < limit {
-                if text_blocks.last() != Some(&name) {
-                    text_blocks.push(name);
-                }
-            }
+        "Text" if name.len() >= 2 && text_blocks.len() < limit && text_blocks.last() != Some(&name) => {
+            text_blocks.push(name);
         }
         _ => {}
     }

@@ -241,9 +241,12 @@ fn parse_compact_dsl(input: &str) -> Option<Vec<serde_json::Value>> {
     for stmt in trimmed.split([';', '\n']) {
         let s = stmt.trim();
         if s.is_empty() { continue; }
-        let (cmd, rest) = if s.len() > 1 && s.chars().nth(1) == Some(' ') {
-            (&s[..1], s[1..].trim())
-        } else if s.len() > 1 && !s.chars().nth(1).unwrap().is_alphanumeric() {
+        let (cmd, rest) = if s.len() > 1
+            && s.chars()
+                .nth(1)
+                .map(|c| c == ' ' || !c.is_alphanumeric())
+                .unwrap_or(false)
+        {
             (&s[..1], s[1..].trim())
         } else {
             let split_pos = s.find(|c: char| c.is_whitespace() || c == ':').unwrap_or(s.len());
@@ -1103,21 +1106,19 @@ fn main() {
                 Ok(obs) => println!("{}", json!({"event": "ready", "observation": obs})),
                 Err(e) => println!("{}", json!({"event": "error", "error": e.to_string()})),
             }
-            for line in stdin.lock().lines() {
-                if let Ok(l) = line {
-                    let trim = l.trim();
-                    if trim.is_empty() { continue; }
-                    if trim == "quit" || trim == "exit" { break; }
-                    match serde_json::from_str::<serde_json::Value>(trim) {
-                        Ok(val) => match AgentAction::from_flexible_json(&val) {
-                            Ok(act) => match env.step(act) {
-                                Ok(res) => println!("{}", json!({"event": "step", "result": res})),
-                                Err(e) => println!("{}", json!({"event": "step_error", "error": e.to_string()})),
-                            },
-                            Err(e) => println!("{}", json!({"event": "parse_error", "error": e.to_string()})),
+            for l in stdin.lock().lines().map_while(|r| r.ok()) {
+                let trim = l.trim();
+                if trim.is_empty() { continue; }
+                if trim == "quit" || trim == "exit" { break; }
+                match serde_json::from_str::<serde_json::Value>(trim) {
+                    Ok(val) => match AgentAction::from_flexible_json(&val) {
+                        Ok(act) => match env.step(act) {
+                            Ok(res) => println!("{}", json!({"event": "step", "result": res})),
+                            Err(e) => println!("{}", json!({"event": "step_error", "error": e.to_string()})),
                         },
                         Err(e) => println!("{}", json!({"event": "parse_error", "error": e.to_string()})),
-                    }
+                    },
+                    Err(e) => println!("{}", json!({"event": "parse_error", "error": e.to_string()})),
                 }
             }
         }

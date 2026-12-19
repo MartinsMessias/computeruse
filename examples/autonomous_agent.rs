@@ -68,7 +68,14 @@ fn main() -> Result<()> {
                 if title_lower.contains("artificial intelligence") || title_lower.contains("wikipedia") {
                     println!("  [VERIFIED] Article confirmed loaded: \"{}\"!", obs.window_title);
                     current_stage = AgentStage::SelectAndCopyLeadText;
-                    Ok(AgentAction::Scroll { amount: -350, horizontal: Some(false) })
+                    Ok(AgentAction::Scroll {
+                        amount: -350,
+                        horizontal: Some(false),
+                        mark_id: None,
+                        x: None,
+                        y: None,
+                        modifiers: None,
+                    })
                 } else {
                     println!("  Waiting for page rendering to complete...");
                     Ok(AgentAction::Wait { ms: 1500 })
@@ -84,6 +91,7 @@ fn main() -> Result<()> {
                     from_y: 0.45,
                     to_x: 0.60,
                     to_y: 0.52,
+                    modifiers: None,
                 })
             }
 

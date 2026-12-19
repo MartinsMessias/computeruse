@@ -135,6 +135,7 @@ fn pillar1_som_categorized_truncation() {
     use computeruse::som::{InteractiveElement, SomSnapshot};
     let snap = SomSnapshot {
         hwnd: 1234,
+        pid: 42,
         title: "TestApp".into(),
         window_rect: Rect { x: 0, y: 0, width: 800, height: 600 },
         elements: vec![
