@@ -326,6 +326,34 @@ enum Commands {
         #[arg(long, default_value = "20")]
         recent: usize,
     },
+    /// Capture a fast OpenSkydive-ready JPEG frame (default 1280x720) with the live cursor composited in
+    MotorFrame {
+        #[arg(long, default_value = "1280")]
+        width: u32,
+        #[arg(long, default_value = "720")]
+        height: u32,
+        #[arg(long, default_value = "78")]
+        quality: u8,
+        #[arg(long)]
+        no_cursor: bool,
+        #[arg(long)]
+        save: Option<String>,
+    },
+    /// Run a native Windows OpenSkydive-compatible HTTP motor server (/health, /frame.jpg, /act, /pause, /resume, /release_held)
+    MotorServer {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value = "8000")]
+        port: u16,
+        #[arg(long)]
+        token: Option<String>,
+        #[arg(long, default_value = "22")]
+        slice_ms: u64,
+        #[arg(long, default_value = "78")]
+        quality: u8,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Run as a standard Model Context Protocol (MCP) server over stdio
     Mcp {
         /// Synchronize all MCP tool schemas directly to disk and exit
@@ -1641,6 +1669,57 @@ fn main() {
         },
         Commands::Telemetry { recent } => {
             out(json!(ComputerUse::telemetry_summary(recent)));
+        }
+        Commands::MotorFrame {
+            width,
+            height,
+            quality,
+            no_cursor,
+            save,
+        } => {
+            let t0 = std::time::Instant::now();
+            match ComputerUse::capture_motor_frame_jpeg(width, height, quality, !no_cursor) {
+                Ok((jpeg, (sw, sh), cur)) => {
+                    let ms = t0.elapsed().as_millis() as u64;
+                    if let Some(ref p) = save {
+                        if let Err(e) = std::fs::write(p, &jpeg) {
+                            err(CuError::Io(e));
+                        }
+                    }
+                    let mut resp = json!({
+                        "ok": true,
+                        "width": width,
+                        "height": height,
+                        "screen": [sw, sh],
+                        "cursor": cur,
+                        "bytes": jpeg.len(),
+                        "capture_ms": ms,
+                        "draw_cursor": !no_cursor
+                    });
+                    if let Some(p) = save {
+                        resp["saved_to"] = json!(p);
+                    } else {
+                        resp["jpeg_base64"] =
+                            json!(base64::engine::general_purpose::STANDARD.encode(&jpeg));
+                    }
+                    out(resp);
+                }
+                Err(e) => err(e),
+            }
+        }
+        Commands::MotorServer {
+            host,
+            port,
+            token,
+            slice_ms,
+            quality,
+            dry_run,
+        } => {
+            if let Err(e) =
+                ComputerUse::run_motor_server(&host, port, token, slice_ms, quality, dry_run)
+            {
+                err(e);
+            }
         }
         Commands::Mcp {
             sync,

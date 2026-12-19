@@ -702,9 +702,9 @@ fn p1_safety_policy_takeover_and_mcp_tool_uniqueness() {
     assert!(matches!(err2, CuError::HumanTakeover(_)));
     env.takeover_mut().resume();
 
-    // 3. Verify all MCP tools are registered with unique names (66 tools)
+    // 3. Verify all MCP tools are registered with unique names (67 tools)
     let tools = computeruse::mcp::get_all_tools();
-    assert_eq!(tools.len(), 66, "Expected exactly 66 unique MCP tools");
+    assert_eq!(tools.len(), 67, "Expected exactly 67 unique MCP tools");
     let mut names = std::collections::HashSet::new();
     for t in &tools {
         let name = t.get("name").and_then(|v| v.as_str()).unwrap();
@@ -729,4 +729,37 @@ fn p1_telemetry_and_reveal_error_handling() {
 
     let missing = ComputerUse::reveal_in_explorer("C:\\__definitely_nonexistent_cu_path_12345.txt");
     assert!(matches!(missing, Err(CuError::NotFound(_))));
+}
+
+#[test]
+fn openskydive_motor_protocol_and_cursor_jpeg_capture() {
+    // 1. Live 1280x720 JPEG motor frame with composited cursor arrow
+    let (jpeg, (sw, sh), _cur) =
+        ComputerUse::capture_motor_frame_jpeg(1280, 720, 78, true).unwrap();
+    assert!(sw > 0 && sh > 0);
+    assert!(jpeg.len() > 2000, "JPEG frame unexpectedly small");
+    assert_eq!(
+        &jpeg[..2],
+        &[0xFF, 0xD8],
+        "Must begin with valid JPEG SOI marker"
+    );
+
+    // 2. Live MotorExecutor dry-run on OpenSkydive 6-slice click_align chunk
+    let mut ex = MotorExecutor::new();
+    ex.dry_run = true;
+    ex.slice_ms = 0;
+    let raw = "<|thought_start|>Click Save.<|thought_end|><|action_start|>34 -12 0<|action_sep|><|action_sep|> LB<|action_sep|> LB<|action_sep|><|action_sep|><|action_sep|><|action_end|>";
+    let res = ex.execute_raw(raw).unwrap();
+    assert!(res.ok && res.executed);
+    assert_eq!(res.mode, "click_align");
+    assert!(!res.done);
+
+    // 3. Pause blocks execution until resume
+    ex.pause();
+    let paused_res = ex.execute_raw(raw).unwrap();
+    assert!(!paused_res.executed && paused_res.paused);
+    ex.resume();
+    let done_raw = "<|thought_start|>Task finished. DONE<|thought_end|><|action_start|>0 0 0<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>";
+    let done_res = ex.execute_raw(done_raw).unwrap();
+    assert!(done_res.ok && done_res.done && done_res.noop);
 }

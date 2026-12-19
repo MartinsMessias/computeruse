@@ -278,6 +278,232 @@ pub fn wait_for_screen_change(
     Ok(false)
 }
 
+/// Draws a crisp dark pointer arrow with a 2px white outline whose tip sits at `(tip_x, tip_y)`.
+/// Mirrors OpenSkydive's `draw_cursor` so vision/motor models always see the live cursor position.
+pub fn draw_cursor_arrow(img: &mut image::RgbImage, tip_x: i32, tip_y: i32) {
+    const SPRITE: [&str; 20] = [
+        "11............",
+        "121...........",
+        "1221..........",
+        "12221.........",
+        "122221........",
+        "1222221.......",
+        "12222221......",
+        "122222221.....",
+        "1222222221....",
+        "12222222221...",
+        "122222222221..",
+        "1222222111111.",
+        "12221221......",
+        "1221.1221.....",
+        "121..1221.....",
+        "11....1221....",
+        "1.....1221....",
+        ".......1221...",
+        ".......121....",
+        "........11....",
+    ];
+    let w = img.width() as i32;
+    let h = img.height() as i32;
+    for (dy, row) in SPRITE.iter().enumerate() {
+        let py = tip_y + dy as i32;
+        if py < 0 || py >= h {
+            continue;
+        }
+        for (dx, ch) in row.bytes().enumerate() {
+            let px = tip_x + dx as i32;
+            if px < 0 || px >= w {
+                continue;
+            }
+            match ch {
+                b'1' => img.put_pixel(px as u32, py as u32, image::Rgb([255, 255, 255])),
+                b'2' => img.put_pixel(px as u32, py as u32, image::Rgb([18, 20, 24])),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Captures a screen region as a fast JPEG (optionally downscaled to `max_width` and with the
+/// live cursor arrow composited in), returning `(jpeg_bytes, final_width, final_height)`.
+pub fn capture_region_jpeg(
+    region: Rect,
+    max_width: Option<u32>,
+    quality: u8,
+    draw_cursor: bool,
+) -> Result<(Vec<u8>, u32, u32)> {
+    let w = region.width.max(1);
+    let h = region.height.max(1);
+    let raw_bgra = capture_bgra_region(region)?;
+
+    let (out_w, out_h) = if let Some(mw) = max_width {
+        if mw > 0 && w > mw {
+            let nh = ((h as f64) * (mw as f64) / (w as f64)).round().max(1.0) as u32;
+            (mw, nh)
+        } else {
+            (w, h)
+        }
+    } else {
+        (w, h)
+    };
+
+    let mut rgb = Vec::with_capacity((out_w * out_h * 3) as usize);
+    let sw_us = w as usize;
+    let sh_us = h as usize;
+    let tw_us = out_w as usize;
+    let th_us = out_h as usize;
+    for y in 0..th_us {
+        let sy = (y * sh_us) / th_us;
+        let row_off = sy * sw_us;
+        for x in 0..tw_us {
+            let sx = (x * sw_us) / tw_us;
+            let idx = (row_off + sx) * 4;
+            if idx + 2 < raw_bgra.len() {
+                rgb.push(raw_bgra[idx + 2]);
+                rgb.push(raw_bgra[idx + 1]);
+                rgb.push(raw_bgra[idx]);
+            } else {
+                rgb.extend_from_slice(&[0, 0, 0]);
+            }
+        }
+    }
+
+    let mut img = image::RgbImage::from_raw(out_w, out_h, rgb)
+        .ok_or_else(|| CuError::Image("RgbImage::from_raw failed".into()))?;
+    if draw_cursor {
+        if let Ok(cur) = cursor_position() {
+            let local_x = ((cur.x - region.x) as f64 * (out_w as f64) / (w as f64)).round() as i32;
+            let local_y = ((cur.y - region.y) as f64 * (out_h as f64) / (h as f64)).round() as i32;
+            draw_cursor_arrow(&mut img, local_x, local_y);
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut enc =
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(30, 98));
+    enc.encode_image(&img)
+        .map_err(|e| CuError::Image(e.to_string()))?;
+    Ok((out, out_w, out_h))
+}
+
+/// Captures the primary display resized to `(target_w, target_h)` (e.g. `1280x720`) as a fast JPEG
+/// with the live cursor composited in — exact format required by OpenSkydive-9B and low-latency VLM loops.
+pub fn capture_motor_frame_jpeg(
+    target_w: u32,
+    target_h: u32,
+    quality: u8,
+    draw_cursor: bool,
+) -> Result<(Vec<u8>, (u32, u32), Point)> {
+    let (sw, sh) = screen_size()?;
+    let cur = cursor_position().unwrap_or(Point { x: 0, y: 0 });
+    let raw_bgra = capture_bgra_region(Rect {
+        x: 0,
+        y: 0,
+        width: sw,
+        height: sh,
+    })?;
+
+    let tw = target_w.max(1);
+    let th = target_h.max(1);
+    let mut rgb = Vec::with_capacity((tw * th * 3) as usize);
+    let sw_us = sw.max(1) as usize;
+    let sh_us = sh.max(1) as usize;
+    let tw_us = tw as usize;
+    let th_us = th as usize;
+    for y in 0..th_us {
+        let sy = (y * sh_us) / th_us;
+        let row_off = sy * sw_us;
+        for x in 0..tw_us {
+            let sx = (x * sw_us) / tw_us;
+            let idx = (row_off + sx) * 4;
+            if idx + 2 < raw_bgra.len() {
+                rgb.push(raw_bgra[idx + 2]);
+                rgb.push(raw_bgra[idx + 1]);
+                rgb.push(raw_bgra[idx]);
+            } else {
+                rgb.extend_from_slice(&[0, 0, 0]);
+            }
+        }
+    }
+
+    let mut img = image::RgbImage::from_raw(tw, th, rgb)
+        .ok_or_else(|| CuError::Image("RgbImage::from_raw failed".into()))?;
+    if draw_cursor {
+        let cx = ((cur.x as f64) * (tw as f64) / (sw.max(1) as f64)).round() as i32;
+        let cy = ((cur.y as f64) * (th as f64) / (sh.max(1) as f64)).round() as i32;
+        draw_cursor_arrow(&mut img, cx, cy);
+    }
+
+    let mut out = Vec::new();
+    let mut enc =
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(30, 98));
+    enc.encode_image(&img)
+        .map_err(|e| CuError::Image(e.to_string()))?;
+    Ok((out, (sw, sh), cur))
+}
+
+fn capture_bgra_region(region: Rect) -> Result<Vec<u8>> {
+    let _ = crate::desktop::attach_thread_to_input_desktop();
+    let w = region.width.max(1);
+    let h = region.height.max(1);
+    unsafe {
+        let hdc_screen = GetDC(None);
+        if hdc_screen.is_invalid() {
+            return Err(CuError::Windows("GetDC failed".into()));
+        }
+        let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+        let hbmp = CreateCompatibleBitmap(hdc_screen, w as i32, h as i32);
+        let old = SelectObject(hdc_mem, hbmp.into());
+        let ok = BitBlt(
+            hdc_mem,
+            0,
+            0,
+            w as i32,
+            h as i32,
+            Some(hdc_screen),
+            region.x,
+            region.y,
+            SRCCOPY,
+        );
+        SelectObject(hdc_mem, old);
+        if ok.is_err() {
+            let _ = DeleteObject(hbmp.into()).as_bool();
+            let _ = DeleteDC(hdc_mem).as_bool();
+            ReleaseDC(None, hdc_screen);
+            return Err(CuError::Windows(format!("BitBlt failed: {:?}", ok.err())));
+        }
+        let mut bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w as i32,
+                biHeight: -(h as i32),
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut buf: Vec<u8> = vec![0u8; (w * h * 4) as usize];
+        let lines = GetDIBits(
+            hdc_mem,
+            hbmp,
+            0,
+            h,
+            Some(buf.as_mut_ptr() as *mut _),
+            &mut bmi,
+            DIB_RGB_COLORS,
+        );
+        let _ = DeleteObject(hbmp.into()).as_bool();
+        let _ = DeleteDC(hdc_mem).as_bool();
+        ReleaseDC(None, hdc_screen);
+        if lines == 0 {
+            return Err(CuError::Windows("GetDIBits failed".into()));
+        }
+        Ok(buf)
+    }
+}
+
 #[allow(dead_code)]
 fn _use_ptr() {
     let _ = ptr::null::<i32>();

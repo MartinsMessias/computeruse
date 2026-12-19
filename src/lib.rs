@@ -28,6 +28,7 @@ pub mod error;
 pub mod keyboard;
 pub mod launch;
 pub mod mcp;
+pub mod motor;
 pub mod mouse;
 pub mod pixel;
 pub mod policy;
@@ -48,6 +49,7 @@ pub use canvas::DynamicCanvas;
 pub use diagnostics::DiagnosticsReport;
 pub use edit::FocusedEditInfo;
 pub use error::{CuError, Result};
+pub use motor::{ChunkPlan, MotorActResult, MotorAction, MotorExecutor};
 pub use pixel::{NormalizedRegion, PixelDiff};
 pub use policy::{ActionRiskContext, PolicyDecision, RiskCategory, SafetyMode, SafetyPolicy};
 pub use recovery::{CommittedEdit, DuplicateActionGuard, DuplicateDecision, StallDetector};
@@ -396,6 +398,26 @@ impl ComputerUse {
     }
     pub fn ensure_can_drive_window(hwnd: isize) -> Result<()> {
         desktop::ensure_can_drive_window(hwnd)
+    }
+
+    // OpenSkydive-Compatible Visual-Motor Engine & Fast Cursor-JPEG Capture
+    pub fn capture_motor_frame_jpeg(
+        width: u32,
+        height: u32,
+        quality: u8,
+        draw_cursor: bool,
+    ) -> Result<(Vec<u8>, (u32, u32), Point)> {
+        screen::capture_motor_frame_jpeg(width, height, quality, draw_cursor)
+    }
+    pub fn run_motor_server(
+        host: &str,
+        port: u16,
+        token: Option<String>,
+        slice_ms: u64,
+        jpeg_quality: u8,
+        dry_run: bool,
+    ) -> Result<()> {
+        motor::run_motor_server(host, port, token, slice_ms, jpeg_quality, dry_run)
     }
 
     // Dynamic Canvas & Adaptive Vector Drawing

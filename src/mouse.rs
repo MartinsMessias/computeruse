@@ -145,7 +145,7 @@ pub fn move_relative(dx: i32, dy: i32) -> Result<Point> {
 pub fn click(btn: MouseButton, p: Option<Point>) -> Result<()> {
     let target = if let Some(pt) = p {
         move_to(pt)?;
-        std::thread::sleep(std::time::Duration::from_millis(35));
+        std::thread::sleep(std::time::Duration::from_millis(8));
         pt
     } else {
         cursor_position().unwrap_or(Point { x: 0, y: 0 })
@@ -164,7 +164,7 @@ pub fn click(btn: MouseButton, p: Option<Point>) -> Result<()> {
         time: 0,
         dwExtraInfo: CU_OWN_INPUT_TAG,
     })?;
-    std::thread::sleep(std::time::Duration::from_millis(45));
+    std::thread::sleep(std::time::Duration::from_millis(14));
     send_mouse(MOUSEINPUT {
         dx: norm_x,
         dy: norm_y,
@@ -176,13 +176,13 @@ pub fn click(btn: MouseButton, p: Option<Point>) -> Result<()> {
         time: 0,
         dwExtraInfo: CU_OWN_INPUT_TAG,
     })?;
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::thread::sleep(std::time::Duration::from_millis(8));
     Ok(())
 }
 
 pub fn double_click(btn: MouseButton, p: Option<Point>) -> Result<()> {
     click(btn, p)?;
-    std::thread::sleep(std::time::Duration::from_millis(80));
+    std::thread::sleep(std::time::Duration::from_millis(35));
     click(btn, None)?;
     Ok(())
 }
@@ -190,9 +190,9 @@ pub fn double_click(btn: MouseButton, p: Option<Point>) -> Result<()> {
 /// Triple-click at an optional point (or current cursor position) to select an entire line or paragraph like a human.
 pub fn triple_click(btn: MouseButton, p: Option<Point>) -> Result<()> {
     click(btn, p)?;
-    std::thread::sleep(std::time::Duration::from_millis(70));
+    std::thread::sleep(std::time::Duration::from_millis(35));
     click(btn, None)?;
-    std::thread::sleep(std::time::Duration::from_millis(70));
+    std::thread::sleep(std::time::Duration::from_millis(35));
     click(btn, None)?;
     Ok(())
 }
@@ -310,31 +310,10 @@ pub fn mouse_up(btn: MouseButton) -> Result<()> {
 
 pub fn drag(from: Point, to: Point, btn: MouseButton) -> Result<()> {
     move_to(from)?;
-    std::thread::sleep(std::time::Duration::from_millis(40));
+    std::thread::sleep(std::time::Duration::from_millis(12));
     let guard = MouseButtonGuard::press(btn)?;
-    std::thread::sleep(std::time::Duration::from_millis(60));
-    let steps = 25;
-    for i in 1..=steps {
-        let t = i as f64 / steps as f64;
-        let x = from.x as f64 + (to.x - from.x) as f64 * t;
-        let y = from.y as f64 + (to.y - from.y) as f64 * t;
-        move_to(Point {
-            x: x.round() as i32,
-            y: y.round() as i32,
-        })?;
-        std::thread::sleep(std::time::Duration::from_millis(8));
-    }
-    std::thread::sleep(std::time::Duration::from_millis(40));
-    guard.release()?;
-    Ok(())
-}
-
-pub fn drag_fast(from: Point, to: Point, btn: MouseButton) -> Result<()> {
-    move_to(from)?;
-    std::thread::sleep(std::time::Duration::from_millis(25));
-    let guard = MouseButtonGuard::press(btn)?;
-    std::thread::sleep(std::time::Duration::from_millis(30));
-    let steps = 15;
+    std::thread::sleep(std::time::Duration::from_millis(18));
+    let steps = 14;
     for i in 1..=steps {
         let t = i as f64 / steps as f64;
         let x = from.x as f64 + (to.x - from.x) as f64 * t;
@@ -345,9 +324,29 @@ pub fn drag_fast(from: Point, to: Point, btn: MouseButton) -> Result<()> {
         })?;
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    std::thread::sleep(std::time::Duration::from_millis(25));
+    std::thread::sleep(std::time::Duration::from_millis(15));
     guard.release()?;
+    Ok(())
+}
+
+pub fn drag_fast(from: Point, to: Point, btn: MouseButton) -> Result<()> {
+    move_to(from)?;
+    std::thread::sleep(std::time::Duration::from_millis(8));
+    let guard = MouseButtonGuard::press(btn)?;
+    std::thread::sleep(std::time::Duration::from_millis(12));
+    let steps = 10;
+    for i in 1..=steps {
+        let t = i as f64 / steps as f64;
+        let x = from.x as f64 + (to.x - from.x) as f64 * t;
+        let y = from.y as f64 + (to.y - from.y) as f64 * t;
+        move_to(Point {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        })?;
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
     std::thread::sleep(std::time::Duration::from_millis(10));
+    guard.release()?;
     Ok(())
 }
 

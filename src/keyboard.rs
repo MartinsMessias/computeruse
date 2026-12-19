@@ -81,9 +81,16 @@ pub fn resolve_vk(name: &str) -> Option<u16> {
         "left" | "leftarrow" => Some(0x25),
         "right" | "rightarrow" => Some(0x27),
         "ctrl" | "control" => Some(0x11),
+        "lctrl" | "ctrlleft" => Some(0xA2),
+        "rctrl" | "ctrlright" => Some(0xA3),
         "alt" => Some(0x12),
+        "lalt" | "altleft" => Some(0xA4),
+        "ralt" | "altright" => Some(0xA5),
         "shift" => Some(0x10),
-        "win" | "windows" | "super" | "meta" => Some(0x5B),
+        "lshift" | "shiftleft" => Some(0xA0),
+        "rshift" | "shiftright" => Some(0xA1),
+        "win" | "windows" | "super" | "meta" | "lwin" => Some(0x5B),
+        "rwin" => Some(0x5C),
         "capslock" => Some(0x14),
         "numlock" => Some(0x90),
         "scrolllock" => Some(0x91),
@@ -101,6 +108,18 @@ pub fn resolve_vk(name: &str) -> Option<u16> {
         "f10" => Some(0x79),
         "f11" => Some(0x7A),
         "f12" => Some(0x7B),
+        "f13" => Some(0x7C),
+        "f14" => Some(0x7D),
+        "f15" => Some(0x7E),
+        "f16" => Some(0x7F),
+        "f17" => Some(0x80),
+        "f18" => Some(0x81),
+        "f19" => Some(0x82),
+        "f20" => Some(0x83),
+        "f21" => Some(0x84),
+        "f22" => Some(0x85),
+        "f23" => Some(0x86),
+        "f24" => Some(0x87),
         "multiply" | "numpad*" => Some(0x6A),
         "add" | "numpad+" => Some(0x6B),
         "subtract" | "numpad-" => Some(0x6D),
@@ -143,7 +162,7 @@ pub fn is_modifier(name: &str) -> bool {
 }
 
 pub fn type_text(text: &str) -> Result<()> {
-    type_text_with_delay(text, 6)
+    type_text_with_delay(text, 2)
 }
 
 pub fn type_text_with_delay(text: &str, delay_ms: u64) -> Result<()> {
@@ -179,9 +198,9 @@ pub fn type_text_with_delay(text: &str, delay_ms: u64) -> Result<()> {
 pub fn paste_text(text: &str) -> Result<()> {
     let prev = crate::clipboard::get_text().ok();
     crate::clipboard::set_text(text)?;
-    std::thread::sleep(std::time::Duration::from_millis(15));
+    std::thread::sleep(std::time::Duration::from_millis(10));
     combo_str("ctrl+v")?;
-    std::thread::sleep(std::time::Duration::from_millis(45));
+    std::thread::sleep(std::time::Duration::from_millis(25));
     if let Some(old) = prev {
         let _ = crate::clipboard::set_text(&old);
     }
@@ -194,7 +213,7 @@ pub fn key_press(name: &str) -> Result<()> {
     let down = make_keyboard_input(vk, 0, 0);
     let up = make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0);
     send_key(down)?;
-    std::thread::sleep(std::time::Duration::from_millis(30));
+    std::thread::sleep(std::time::Duration::from_millis(12));
     send_key(up)?;
     Ok(())
 }
@@ -235,7 +254,7 @@ impl KeyReleaseGuard {
             if let Err(e) = send_key(make_keyboard_input(vk, 0, KEYEVENTF_KEYUP.0)) {
                 last_err = Some(e);
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
         match last_err {
             Some(e) => Err(e),
@@ -261,9 +280,9 @@ pub fn hotkey(keys: &[String]) -> Result<()> {
     let mut guard = KeyReleaseGuard::new();
     for &vk in &resolved {
         guard.press(vk)?;
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    std::thread::sleep(std::time::Duration::from_millis(40));
+    std::thread::sleep(std::time::Duration::from_millis(15));
     guard.release_all()
 }
 

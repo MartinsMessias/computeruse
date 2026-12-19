@@ -204,7 +204,7 @@ impl AgentEnvironment {
     pub fn new() -> Self {
         Self {
             last_som: None,
-            settle_delay_ms: 250,
+            settle_delay_ms: 120,
             policy: SafetyPolicy::default(),
             takeover: HumanTakeoverMonitor::default(),
             stall_detector: StallDetector::default(),

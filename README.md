@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/MartinsMessias/computeruse/actions/workflows/ci.yml/badge.svg)](https://github.com/MartinsMessias/computeruse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![MCP 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05%20(66%20Tools)-green.svg)](#how-to-use-the-mcp-server-cu-mcp)
+[![MCP 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05%20(67%20Tools)-green.svg)](#how-to-use-the-mcp-server-cu-mcp)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](https://github.com/MartinsMessias/computeruse)
 [![LLM Context](https://img.shields.io/badge/LLMs-llms.txt%20%7C%20llms--full.txt-purple.svg)](llms.txt)
 
@@ -35,7 +35,7 @@ cargo install --path .
 
 ## How to Use the MCP Server (`cu mcp`)
 
-The `cu` binary includes a native **MCP `2024-11-05` stdio server** exposing **66 tools**, **7 live desktop & browser resources**, **prompts**, and **native Multi-Content image blocks**.
+The `cu` binary includes a native **MCP `2024-11-05` stdio server** exposing **67 tools**, **7 live desktop & browser resources**, **prompts**, and **native Multi-Content image blocks** (`image/png` & `image/jpeg`).
 
 ### 1. Connect Your MCP Client
 
@@ -70,7 +70,7 @@ claude mcp add computeruse -- C:\Users\YOUR_USER\.cargo\bin\cu.exe mcp
 
 #### Google Antigravity CLI
 ```sh
-# Sync all 66 tool JSON schemas + instructions.md to ~/.gemini/antigravity-cli/mcp/computeruse
+# Sync all 67 tool JSON schemas + instructions.md to ~/.gemini/antigravity-cli/mcp/computeruse
 cu mcp --sync
 ```
 
@@ -173,13 +173,13 @@ Control existing user browser sessions (Chrome, Edge, Brave, Firefox) natively v
 
 ---
 
-### 3. Available MCP Tools (66 Tools)
+### 3. Available MCP Tools (67 Tools)
 
 | Category | Count | Tools |
 |---|---|---|
-| **Perception & Visual** | 7 | `cu_observe`, `cu_find_element`, `cu_read_window_text`, `cu_screenshot`, `cu_find_color`, `cu_count_color_ratio`, `cu_inspect_element_at` |
+| **Perception & Visual** | 7 | `cu_observe`, `cu_find_element`, `cu_read_window_text`, `cu_screenshot` (PNG/JPEG + cursor), `cu_find_color`, `cu_count_color_ratio`, `cu_inspect_element_at` |
 | **Native Browser Use** | 6 | `cu_browser_open`, `cu_browser_navigate`, `cu_browser_search`, `cu_browser_action`, `cu_browser_get_state`, `cu_browser_read_page` |
-| **Semantic & Mouse Input** | 17 | `cu_click_mark`, `cu_right_click_mark`, `cu_hover_mark`, `cu_fill_mark`, `cu_drag_mark_to_mark`, `cu_click_name`, `cu_click_rel`, `cu_click_coords`, `cu_double_click`, `cu_triple_click`, `cu_long_click`, `cu_move`, `cu_drag`, `cu_drag_rel`, `cu_mouse_down`, `cu_mouse_up`, `cu_scroll` |
+| **Semantic & Mouse Input** | 18 | `cu_click_mark`, `cu_right_click_mark`, `cu_hover_mark`, `cu_fill_mark`, `cu_drag_mark_to_mark`, `cu_click_name`, `cu_click_rel`, `cu_click_coords`, `cu_double_click`, `cu_triple_click`, `cu_long_click`, `cu_move`, `cu_drag`, `cu_drag_rel`, `cu_mouse_down`, `cu_mouse_up`, `cu_scroll`, `cu_motor_act` |
 | **Keyboard, Edit & Clipboard** | 8 | `cu_type`, `cu_key`, `cu_hotkey`, `cu_focused_edit`, `cu_copy_selection`, `cu_clipboard_get`, `cu_clipboard_set`, `cu_clipboard_set_image` |
 | **Atomic Batch & Reactive Sync** | 3 | `cu_batch`, `cu_wait_for_change`, `cu_wait_for_text` |
 | **Vector Canvas Engine** | 2 | `cu_canvas_draw`, `cu_canvas_clear` |
@@ -207,11 +207,13 @@ Control existing user browser sessions (Chrome, Edge, Brave, Firefox) natively v
 Every subcommand prints a structured JSON object to `stdout`.
 
 ```sh
-# Agent Perception, Diagnostics, Telemetry, Step, REPL & MCP Server
+# Agent Perception, Diagnostics, Motor Server, Telemetry, Step, REPL & MCP Server
 cu doctor
 cu focused-edit [--insert "text"]
 cu reveal "C:\path\to\file.png"
 cu telemetry [--recent 20]
+cu motor-frame [--width 1280] [--height 720] [--quality 78] [--save frame.jpg]
+cu motor-server [--host 127.0.0.1] [--port 8000] [--token secret] [--slice-ms 22]
 cu observe [--compact] [--hwnd N] [--title "..."]
 cu step '{"action":"click_mark","mark_id":3}'
 cu repl

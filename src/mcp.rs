@@ -905,9 +905,13 @@ pub fn get_all_tools() -> Vec<Value> {
                             "height": { "type": "integer" }
                         }
                     },
-                    "save_path": { "type": "string", "description": "Optional file path to save the PNG directly to disk." },
-                    "omit_base64": { "type": "boolean", "description": "Optional: omit png_base64 from response when save_path is used to save tokens.", "default": false },
-                    "annotate_marks": { "type": "boolean", "description": "Optional: overlay numbered Set-of-Marks [ID] badges onto all interactive elements in the screenshot.", "default": false }
+                    "save_path": { "type": "string", "description": "Optional file path to save the image directly to disk." },
+                    "omit_base64": { "type": "boolean", "description": "Optional: omit image base64 from response when save_path is used to save tokens.", "default": false },
+                    "annotate_marks": { "type": "boolean", "description": "Optional: overlay numbered Set-of-Marks [ID] badges onto all interactive elements in the screenshot.", "default": false },
+                    "format": { "type": "string", "enum": ["png", "jpeg"], "description": "Output image format (default: 'png'; use 'jpeg' for ultra-fast low-token VLM/motor frames).", "default": "png" },
+                    "quality": { "type": "integer", "description": "JPEG quality 30..98 when format='jpeg' (default: 78).", "default": 78 },
+                    "max_width": { "type": "integer", "description": "Optional max width downscale in pixels when format='jpeg' (e.g., 1280)." },
+                    "draw_cursor": { "type": "boolean", "description": "Composite a crisp dark/white cursor arrow at the live pointer position (when format='jpeg').", "default": false }
                 }
             }
         }),
@@ -1244,6 +1248,20 @@ pub fn get_all_tools() -> Vec<Value> {
                     "log_file": { "type": "string", "description": "Optional JSONL file path to enable persistent append-only timings logging" },
                     "include_text": { "type": "boolean", "description": "Include raw text payloads in logs (default: false for privacy)", "default": false }
                 }
+            }
+        }),
+        json!({
+            "name": "cu_motor_act",
+            "description": "Parse and execute an OpenSkydive-compatible 6-slice visual-motor action chunk (<|action_start|>dx dy wheel<|action_sep|>S0..S5<|action_end|>) natively on Windows with click-alignment, drag-start, and human pointer-move stop.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "raw": { "type": "string", "description": "Raw OpenSkydive motor action chunk string" },
+                    "slice_ms": { "type": "integer", "description": "Duration per slice in ms (default: 22)", "default": 22 },
+                    "dry_run": { "type": "boolean", "description": "Validate and plan without injecting OS input (default: false)", "default": false },
+                    "human_stop": { "type": "boolean", "description": "Abort if human moves pointer away (default: true)", "default": true }
+                },
+                "required": ["raw"]
             }
         }),
         json!({
@@ -2702,6 +2720,81 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                     .get("hwnd")
                     .and_then(|v| v.as_i64())
                     .map(|h| h as isize);
+                let format = args
+                    .get("format")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("png")
+                    .to_ascii_lowercase();
+                let draw_cursor = args
+                    .get("draw_cursor")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let quality = args.get("quality").and_then(|v| v.as_u64()).unwrap_or(78) as u8;
+                let max_width = args
+                    .get("max_width")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32);
+
+                if format == "jpeg" || format == "jpg" {
+                    let target_rect =
+                        if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
+                            Rect {
+                                x: reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                y: reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                                width: reg_obj
+                                    .get("width")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(200)
+                                    .max(1) as u32,
+                                height: reg_obj
+                                    .get("height")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(200)
+                                    .max(1) as u32,
+                            }
+                        } else if let Some(h) = hwnd {
+                            window::find_window_by_hwnd(h)
+                                .map_err(|e| e.to_string())?
+                                .rect
+                        } else {
+                            let (sw, sh) = screen::screen_size().map_err(|e| e.to_string())?;
+                            Rect {
+                                x: 0,
+                                y: 0,
+                                width: sw,
+                                height: sh,
+                            }
+                        };
+                    let (jpeg_bytes, out_w, out_h) =
+                        screen::capture_region_jpeg(target_rect, max_width, quality, draw_cursor)
+                            .map_err(|e| e.to_string())?;
+                    let save_path = args.get("save_path").and_then(|v| v.as_str());
+                    let omit_b64 = args
+                        .get("omit_base64")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if let Some(p) = save_path {
+                        std::fs::write(p, &jpeg_bytes).map_err(|e| e.to_string())?;
+                    }
+                    let mut resp = json!({
+                        "width": out_w,
+                        "height": out_h,
+                        "region": target_rect,
+                        "format": "jpeg",
+                        "bytes": jpeg_bytes.len(),
+                        "draw_cursor": draw_cursor
+                    });
+                    if let Some(p) = save_path {
+                        resp["saved_to"] = json!(p);
+                    }
+                    if !omit_b64 {
+                        use base64::Engine;
+                        resp["jpeg_base64"] =
+                            json!(base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes));
+                    }
+                    return Ok(resp);
+                }
+
                 let shot = if let Some(reg_obj) = args.get("region").and_then(|v| v.as_object()) {
                     let x = reg_obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                     let y = reg_obj.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
@@ -3280,6 +3373,25 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                 Ok(json!(rec.summary(limit)))
             }
 
+            "cu_motor_act" => {
+                let raw = args
+                    .get("raw")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing 'raw' argument")?;
+                let mut ex = crate::motor::MotorExecutor::new();
+                ex.slice_ms = args.get("slice_ms").and_then(|v| v.as_u64()).unwrap_or(22);
+                ex.dry_run = args
+                    .get("dry_run")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                ex.human_stop = args
+                    .get("human_stop")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let res = ex.execute_raw(raw).map_err(|e| e.to_string())?;
+                Ok(json!(res))
+            }
+
             "cu_sync_schemas" => {
                 let count = sync_all_mcp_schemas().map_err(|e| e.to_string())?;
                 Ok(json!({ "success": true, "schemas_synced": count }))
@@ -3315,6 +3427,20 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                 let mut meta = data.clone();
                 if let Some(obj) = meta.as_object_mut() {
                     obj.remove("png_base64");
+                }
+                content.push(json!({
+                    "type": "text",
+                    "text": serde_json::to_string(&meta).unwrap()
+                }));
+            } else if let Some(jpg_b64) = data.get("jpeg_base64").and_then(|v| v.as_str()) {
+                content.push(json!({
+                    "type": "image",
+                    "data": jpg_b64,
+                    "mimeType": "image/jpeg"
+                }));
+                let mut meta = data.clone();
+                if let Some(obj) = meta.as_object_mut() {
+                    obj.remove("jpeg_base64");
                 }
                 content.push(json!({
                     "type": "text",
