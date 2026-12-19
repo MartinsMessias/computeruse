@@ -22,16 +22,22 @@ pub mod browser;
 pub mod canvas;
 pub mod clipboard;
 pub mod desktop;
+pub mod diagnostics;
+pub mod edit;
 pub mod error;
 pub mod keyboard;
 pub mod launch;
 pub mod mcp;
 pub mod mouse;
 pub mod pixel;
+pub mod policy;
 pub mod process;
+pub mod recovery;
 pub mod screen;
 pub mod som;
 pub mod system;
+pub mod takeover;
+pub mod telemetry;
 pub mod types;
 pub mod uia;
 pub mod window;
@@ -39,8 +45,15 @@ pub mod window;
 pub use agent::{AgentAction, AgentEnvironment, Observation, StepResult};
 pub use browser::{BrowserInput, BrowserLink, BrowserPageContent, BrowserState};
 pub use canvas::DynamicCanvas;
+pub use diagnostics::DiagnosticsReport;
+pub use edit::FocusedEditInfo;
 pub use error::{CuError, Result};
-pub use som::{InteractiveElement, SomSnapshot};
+pub use pixel::{NormalizedRegion, PixelDiff};
+pub use policy::{ActionRiskContext, PolicyDecision, RiskCategory, SafetyMode, SafetyPolicy};
+pub use recovery::{CommittedEdit, DuplicateActionGuard, DuplicateDecision, StallDetector};
+pub use som::{InteractiveElement, SomSnapshot, StaleTargetReason};
+pub use takeover::{HumanTakeoverEvent, HumanTakeoverKind, HumanTakeoverMonitor, HumanTakeoverStatus};
+pub use telemetry::{TelemetryRecord, TelemetryRecorder, TelemetrySummary};
 pub use types::*;
 
 /// High-level handle. All methods are free functions too; this struct groups them for ergonomics.
@@ -178,6 +191,21 @@ impl ComputerUse {
     pub fn system_resolve_association(ext_or_protocol: &str) -> Result<String> { system::resolve_file_association(ext_or_protocol) }
     pub fn system_play_sound(sound_type: &str) -> Result<()> { system::play_system_sound(sound_type) }
     pub fn system_get_env(name: &str) -> Result<String> { system::get_env_var(name) }
+    pub fn reveal_in_explorer(path: &str) -> Result<String> { system::reveal_in_explorer(path) }
+
+    // Diagnostics, Focused Edit, Telemetry & Input Safety
+    pub fn diagnostics() -> DiagnosticsReport { diagnostics::run_diagnostics() }
+    pub fn focused_edit() -> Result<FocusedEditInfo> { edit::inspect_focused_edit() }
+    pub fn insert_focused_text(text: &str) -> Result<String> { edit::insert_focused_text(text) }
+    pub fn telemetry_summary(recent_limit: usize) -> TelemetrySummary {
+        telemetry::global_telemetry().summary(recent_limit)
+    }
+    pub fn verify_point_hits_window(point: Point, expected_hwnd: isize) -> Result<()> {
+        window::verify_point_hits_window(point, expected_hwnd)
+    }
+    pub fn ensure_can_drive_window(hwnd: isize) -> Result<()> {
+        desktop::ensure_can_drive_window(hwnd)
+    }
 
     // Dynamic Canvas & Adaptive Vector Drawing
     pub fn canvas_find_in_window(hwnd: isize) -> Result<DynamicCanvas> {

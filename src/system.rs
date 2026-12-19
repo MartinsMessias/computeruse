@@ -197,3 +197,59 @@ pub fn get_special_folder(name: &str) -> Result<String> {
     };
     Ok(path)
 }
+
+/// Opens Windows File Explorer and highlights (selects) the target file or directory.
+/// Uses `SHParseDisplayName` + `SHOpenFolderAndSelectItems` so an already-open Explorer window
+/// for that folder is reused cleanly, falling back to `explorer.exe /select,"<path>"`.
+pub fn reveal_in_explorer(path: &str) -> Result<String> {
+    let p = Path::new(path);
+    if !p.exists() {
+        return Err(CuError::NotFound(format!(
+            "Path does not exist: '{}'",
+            path
+        )));
+    }
+    let canonical = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let clean = canonical
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .replace('/', "\\");
+
+    let clean_clone = clean.clone();
+    let shell_ok = std::thread::spawn(move || -> bool {
+        use windows::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{ILFree, SHOpenFolderAndSelectItems, SHParseDisplayName};
+        unsafe {
+            let hr_init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let wide: Vec<u16> = clean_clone
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let mut pidl = std::ptr::null_mut();
+            let parsed = SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None);
+            let mut ok = false;
+            if parsed.is_ok() && !pidl.is_null() {
+                ok = SHOpenFolderAndSelectItems(pidl, None, 0).is_ok();
+                ILFree(Some(pidl));
+            }
+            if hr_init.is_ok() {
+                CoUninitialize();
+            }
+            ok
+        }
+    })
+    .join()
+    .unwrap_or(false);
+
+    if !shell_ok {
+        let arg = format!("/select,\"{}\"", clean);
+        std::process::Command::new("explorer.exe")
+            .arg(arg)
+            .spawn()
+            .map_err(|e| CuError::Windows(format!("Failed to launch explorer.exe: {}", e)))?;
+    }
+
+    Ok(clean)
+}

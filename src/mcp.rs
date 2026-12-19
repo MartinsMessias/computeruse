@@ -89,23 +89,27 @@ pub fn sync_all_mcp_schemas() -> Result<usize> {
     }
 
     // Write updated instructions.md
-    let instructions = r#"# Computer Use MCP Server Instructions (v0.3.0 — 4 Pillars + Native Browser Use)
+    let instructions = r#"# Computer Use MCP Server Instructions (v0.4.0 — 4 Pillars + Native Browser Use + Safety & Diagnostics)
 
-Native Windows Computer Use & Browser Use MCP Server for Autonomous Agents (60 Tools, 5 Live Resources).
+Native Windows Computer Use & Browser Use MCP Server for Autonomous Agents (66 Tools, 7 Live Resources).
 
-## The 4 Pillars & Native Browser Use
+## Core Capabilities
 1. **Pillar I — Hybrid Sub-Token Perception & Visual Crop**:
-   - `cu_observe` extracts a categorized, ultra-compact Set-of-Marks (SoM) digest (`Interactive`, `Inputs`, `Passive`) in <1.8 KB. Pass `verbose: true` only when raw bounding boxes are needed.
+   - `cu_observe` extracts a categorized, ultra-compact Set-of-Marks (SoM) digest (`Tools/Buttons`, `Palette/Items`, `Inputs/Controls`, `Menus/Other`) in <1.8 KB. Pass `verbose: true` only when raw bounding boxes are needed.
    - `cu_screenshot` supports targeted low-token crops via `mark_id`, `canvas_only: true`, or `region: {x, y, width, height}`, plus direct `save_path` and `omit_base64: true`.
 2. **Pillar II — Atomic Transactions & Macro-JIT**:
-   - `cu_batch` executes multi-step action pipelines (e.g., focus -> click -> type -> key -> wait_for_change -> browser_navigate) in a single zero-roundtrip call and returns the final `prompt_summary` and `ui_delta`.
-   - `cu_canvas_draw` renders multi-layered vector artwork (gears, stars, spirals, polygons, lines, text, bezier curves) with automatic closed-shape edge sealing.
-3. **Pillar III — Per-Monitor DPI v2 & Virtual Desktop Input Fidelity**:
-   - Hardware-exact coordinates across multi-monitor and negative-coordinate virtual desktops (`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` + `MOUSEEVENTF_VIRTUALDESK`).
-4. **Pillar IV — Event-Driven Reactive Synchronization**:
-   - `cu_wait_for_change` polls the OS foreground window and UIA tree in 25ms ticks, returning as soon as a popup, menu, or window transition occurs instead of sleeping blindly.
+   - `cu_batch` executes multi-step action pipelines (focus -> click -> type -> key -> wait_for_change -> browser_navigate) in a single zero-roundtrip call and returns the final `prompt_summary` and `ui_delta`.
+   - `cu_canvas_draw` renders multi-layered vector artwork (gears, stars, spirals, polygons, lines, text, bezier curves, fill) with automatic closed-shape edge sealing.
+3. **Pillar III — Hardware-Exact Input, Provenance & Target Revalidation**:
+   - Per-Monitor DPI v2 + virtual desktop coordinates + hardware scancodes + `CU_OWN_INPUT_TAG` synthetic provenance + UIPI process integrity verification + pre-click hit-test & SoM target revalidation + direct `EM_REPLACESEL` focused-edit fast path (`cu_focused_edit`).
+4. **Pillar IV — Event-Driven Reactive Synchronization & Recovery**:
+   - `cu_wait_for_change` and `cu_wait_for_text` poll in 25–50ms ticks using UIA deltas, FNV-1a checksums, and quantitative grayscale `PixelDiff`.
 5. **Native Browser Use (Zero WebDriver/CDP Setup)**:
-   - `cu_browser_open`, `cu_browser_navigate`, `cu_browser_search`, `cu_browser_action`, `cu_browser_get_state`, and `cu_browser_read_page` control active Chrome, Edge, Brave, and Firefox sessions directly and extract structured DOM Markdown (`headings`, `links`, `inputs`, `text_blocks`) via UIA without taking screenshots.
+   - `cu_browser_open`, `cu_browser_navigate`, `cu_browser_search`, `cu_browser_action`, `cu_browser_get_state`, and `cu_browser_read_page` control active Chrome, Edge, Brave, and Firefox sessions directly and extract structured DOM Markdown via UIA without screenshots.
+6. **Safety Guardrails, Human Takeover, Diagnostics & Telemetry**:
+   - `cu_safety_policy` configures runtime risk guardrails (`permissive`, `guarded`, `strict`, `draft_only`, app allow/block lists, terminal/password/non-tabbed `Ctrl+W` guards).
+   - `cu_human_takeover` enables low-level physical input & pointer-drift protection so the human always wins control.
+   - `cu_diagnostics`, `cu_telemetry`, and `cu_reveal_file` provide instant OS/UIPI readiness diagnostics, p50/p95 step telemetry, and File Explorer file selection.
 "#;
     let _ = std::fs::write(dir.join("instructions.md"), instructions);
 
@@ -263,6 +267,18 @@ fn handle_resources_list(id: Value) -> JsonRpcResponse {
                     "name": "Active Browser State",
                     "description": "Live URL, active tab, open tabs list, and browser window telemetry",
                     "mimeType": "application/json"
+                },
+                {
+                    "uri": "desktop://diagnostics",
+                    "name": "OS & UIPI Automation Diagnostics",
+                    "description": "Live DPI awareness, input desktop, UIA health, elevation/UIPI blocking windows, and safety policy status",
+                    "mimeType": "application/json"
+                },
+                {
+                    "uri": "desktop://telemetry",
+                    "name": "Session Latency Telemetry",
+                    "description": "Monotonic millisecond latency percentiles (p50/p95/max/mean) and recent tool/step execution records",
+                    "mimeType": "application/json"
                 }
             ]
         })),
@@ -303,6 +319,14 @@ fn handle_resources_read(id: Value, params: Value) -> JsonRpcResponse {
                 .map(|s| serde_json::to_string(&s).unwrap_or_default())
                 .unwrap_or_else(|e| json!({"open": false, "error": e.to_string()}).to_string());
             (st, "application/json")
+        }
+        "desktop://diagnostics" => {
+            let rep = crate::diagnostics::run_diagnostics();
+            (serde_json::to_string(&rep).unwrap_or_default(), "application/json")
+        }
+        "desktop://telemetry" => {
+            let sum = crate::telemetry::global_telemetry().summary(25);
+            (serde_json::to_string(&sum).unwrap_or_default(), "application/json")
         }
         other => {
             return JsonRpcResponse {
@@ -1130,6 +1154,78 @@ pub fn get_all_tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "cu_diagnostics",
+            "description": "Run a timeout-bounded Windows automation health check: Per-Monitor DPI v2, input desktop lock state, UIA responsiveness, GDI screen capture, process integrity level, elevated windows blocked by UIPI, and monitor topology.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        }),
+        json!({
+            "name": "cu_safety_policy",
+            "description": "Inspect or configure the runtime safety guardrail policy: mode ('permissive', 'guarded', 'strict', 'draft_only'), allow_apps, block_apps, guard_terminals, guard_passwords, guard_non_tabbed_shortcuts, and revalidate_before_click.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mode": { "type": "string", "enum": ["permissive", "guarded", "strict", "draft_only"], "description": "Optional new safety mode" },
+                    "allow_apps": { "type": "array", "items": { "type": "string" }, "description": "Optional allowlist of app process names/titles (enforced in strict mode)" },
+                    "block_apps": { "type": "array", "items": { "type": "string" }, "description": "Optional blocklist of app process names/titles (always blocked)" },
+                    "guard_terminals": { "type": "boolean", "description": "Guard keyboard input to terminal windows in guarded/strict mode" },
+                    "guard_passwords": { "type": "boolean", "description": "Guard keyboard input to password fields in guarded/strict mode" },
+                    "guard_non_tabbed_shortcuts": { "type": "boolean", "description": "Guard Ctrl+W in non-tabbed apps in guarded/strict mode" },
+                    "revalidate_before_click": { "type": "boolean", "description": "Verify target window bounds, UIPI access, and hit-test occlusion right before clicking cached SoM marks" },
+                    "max_steps_per_batch": { "type": "integer", "description": "Maximum allowed actions per cu_batch call" }
+                }
+            }
+        }),
+        json!({
+            "name": "cu_human_takeover",
+            "description": "Inspect or control human-in-the-loop takeover protection (low-level physical mouse/keyboard hooks ignoring computeruse's own CU_OWN_INPUT_TAG events + pointer drift + foreground switch detection).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["status", "enable", "disable", "pause", "resume"], "description": "Control action (default: 'status')", "default": "status" },
+                    "install_hooks": { "type": "boolean", "description": "When enabling, also install background WH_MOUSE_LL / WH_KEYBOARD_LL hooks (default: true)", "default": true },
+                    "reason": { "type": "string", "description": "Optional reason when action='pause'" },
+                    "pointer_tolerance_px": { "type": "number", "description": "Optional pointer drift tolerance in pixels (default: 18)" }
+                }
+            }
+        }),
+        json!({
+            "name": "cu_focused_edit",
+            "description": "Inspect the currently focused text/edit control (text preview with password redaction, selection range, is_password, is_read_only, route) or insert text directly via Win32 EM_REPLACESEL fast path (preserving native Undo and clipboard).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "insert_text": { "type": "string", "description": "Optional text to insert into the focused edit control via EM_REPLACESEL fast path (with safe fallback)" }
+                }
+            }
+        }),
+        json!({
+            "name": "cu_reveal_file",
+            "description": "Open Windows File Explorer and highlight/select a file or folder (reuses an open Explorer window for that directory via SHOpenFolderAndSelectItems).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Absolute or relative file/directory path to reveal in File Explorer" }
+                },
+                "required": ["path"]
+            }
+        }),
+        json!({
+            "name": "cu_telemetry",
+            "description": "Read session latency telemetry (p50/p95/max/mean ms, success/error counts, recent records) or configure privacy-safe JSONL timings logging.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "recent_limit": { "type": "integer", "description": "Number of recent events to include (default: 20)", "default": 20 },
+                    "reset": { "type": "boolean", "description": "Reset in-memory counters and ring buffer", "default": false },
+                    "log_file": { "type": "string", "description": "Optional JSONL file path to enable persistent append-only timings logging" },
+                    "include_text": { "type": "boolean", "description": "Include raw text payloads in logs (default: false for privacy)", "default": false }
+                }
+            }
+        }),
+        json!({
             "name": "cu_sync_schemas",
             "description": "Force refresh and update all MCP schema files on disk in Antigravity's directory.",
             "inputSchema": {
@@ -1150,6 +1246,7 @@ fn handle_tools_list(id: Value) -> JsonRpcResponse {
 }
 
 fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> JsonRpcResponse {
+    let call_start = std::time::Instant::now();
     let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or(json!({}));
 
@@ -1835,6 +1932,15 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                 }
             }
             let actions = args.get("actions").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            if let Some(max_steps) = env.policy().max_steps_per_batch {
+                if actions.len() > max_steps {
+                    return Err(format!(
+                        "Batch size {} exceeds safety policy max_steps_per_batch ({})",
+                        actions.len(),
+                        max_steps
+                    ));
+                }
+            }
             let total = actions.len();
             let mut results = Vec::with_capacity(total);
             let mut final_prompt = String::new();
@@ -2295,6 +2401,118 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
             }))
         }
 
+        "cu_diagnostics" => {
+            let report = crate::diagnostics::run_diagnostics();
+            Ok(json!(report))
+        }
+
+        "cu_safety_policy" => {
+            if let Some(mode_str) = args.get("mode").and_then(|v| v.as_str()) {
+                let parsed = crate::policy::SafetyMode::parse(mode_str)
+                    .ok_or_else(|| format!("Invalid safety mode '{}'", mode_str))?;
+                env.policy_mut().mode = parsed;
+            }
+            if let Some(arr) = args.get("allow_apps").and_then(|v| v.as_array()) {
+                env.policy_mut().allow_apps = arr
+                    .iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect();
+            }
+            if let Some(arr) = args.get("block_apps").and_then(|v| v.as_array()) {
+                env.policy_mut().block_apps = arr
+                    .iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect();
+            }
+            if let Some(b) = args.get("guard_terminals").and_then(|v| v.as_bool()) {
+                env.policy_mut().guard_terminals = b;
+            }
+            if let Some(b) = args.get("guard_passwords").and_then(|v| v.as_bool()) {
+                env.policy_mut().guard_passwords = b;
+            }
+            if let Some(b) = args.get("guard_non_tabbed_shortcuts").and_then(|v| v.as_bool()) {
+                env.policy_mut().guard_non_tabbed_shortcuts = b;
+            }
+            if let Some(b) = args.get("revalidate_before_click").and_then(|v| v.as_bool()) {
+                env.set_revalidate_before_click(b);
+            }
+            if let Some(n) = args.get("max_steps_per_batch").and_then(|v| v.as_u64()) {
+                env.policy_mut().max_steps_per_batch = Some(n as usize);
+            }
+            Ok(json!({
+                "policy": env.policy(),
+                "revalidate_before_click": env.revalidate_before_click()
+            }))
+        }
+
+        "cu_human_takeover" => {
+            let act = args.get("action").and_then(|v| v.as_str()).unwrap_or("status");
+            if let Some(tol) = args.get("pointer_tolerance_px").and_then(|v| v.as_f64()) {
+                env.takeover_mut().pointer_tolerance_px = tol.max(1.0);
+            }
+            match act {
+                "enable" => {
+                    let hooks = args.get("install_hooks").and_then(|v| v.as_bool()).unwrap_or(true);
+                    env.takeover_mut().enable(hooks);
+                }
+                "disable" => {
+                    env.takeover_mut().disable();
+                }
+                "pause" => {
+                    let reason = args
+                        .get("reason")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Paused via cu_human_takeover");
+                    env.takeover_mut().pause(reason);
+                }
+                "resume" => {
+                    env.takeover_mut().resume();
+                }
+                _ => {}
+            }
+            Ok(json!(env.takeover().status()))
+        }
+
+        "cu_focused_edit" => {
+            if let Some(text) = args.get("insert_text").and_then(|v| v.as_str()) {
+                let route = crate::edit::insert_focused_text(text).map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "success": true,
+                    "inserted_chars": text.chars().count(),
+                    "route": route
+                }))
+            } else {
+                let info = crate::edit::inspect_focused_edit().map_err(|e| e.to_string())?;
+                Ok(json!(info))
+            }
+        }
+
+        "cu_reveal_file" => {
+            let path = args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .ok_or("Missing 'path' argument")?;
+            let resolved = system::reveal_in_explorer(path).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "success": true,
+                "revealed_path": resolved
+            }))
+        }
+
+        "cu_telemetry" => {
+            let rec = crate::telemetry::global_telemetry();
+            if args.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) {
+                rec.reset();
+            }
+            if let Some(log_file) = args.get("log_file").and_then(|v| v.as_str()) {
+                let include_text = args.get("include_text").and_then(|v| v.as_bool()).unwrap_or(false);
+                rec.configure_file(std::path::Path::new(log_file), include_text)
+                    .map_err(|e| e.to_string())?;
+            }
+            let limit = args.get("recent_limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            Ok(json!(rec.summary(limit)))
+        }
+
         "cu_sync_schemas" => {
             let count = sync_all_mcp_schemas().map_err(|e| e.to_string())?;
             Ok(json!({ "success": true, "schemas_synced": count }))
@@ -2303,6 +2521,17 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
         unknown => Err(format!("Unknown tool: {}", unknown)),
         }
     })();
+
+    let elapsed_ms = call_start.elapsed().as_millis() as u64;
+    let raw_text_arg = args.get("text").or_else(|| args.get("insert_text")).and_then(|v| v.as_str());
+    crate::telemetry::global_telemetry().record(
+        "mcp_tool",
+        name,
+        elapsed_ms,
+        result.is_ok(),
+        raw_text_arg,
+        result.as_ref().err().map(|s| s.as_str()),
+    );
 
     match result {
         Ok(data) => {

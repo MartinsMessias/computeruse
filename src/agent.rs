@@ -1,12 +1,17 @@
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use crate::clipboard;
+use crate::edit;
 use crate::error::{CuError, Result};
 use crate::keyboard;
 use crate::mouse;
+use crate::policy::{ActionRiskContext, PolicyDecision, SafetyMode, SafetyPolicy};
+use crate::recovery::{DuplicateActionGuard, StallDetector};
 use crate::screen;
 use crate::som::{capture_som, InteractiveElement, SomSnapshot};
+use crate::takeover::HumanTakeoverMonitor;
+use crate::telemetry::global_telemetry;
 use crate::types::{MouseButton, Point, Rect, WindowInfo};
 use crate::window;
 
@@ -181,6 +186,11 @@ pub struct StepResult {
 pub struct AgentEnvironment {
     last_som: Option<SomSnapshot>,
     settle_delay_ms: u64,
+    policy: SafetyPolicy,
+    takeover: HumanTakeoverMonitor,
+    stall_detector: StallDetector,
+    duplicate_guard: DuplicateActionGuard,
+    revalidate_before_click: bool,
 }
 
 impl Default for AgentEnvironment {
@@ -195,6 +205,11 @@ impl AgentEnvironment {
         Self {
             last_som: None,
             settle_delay_ms: 250,
+            policy: SafetyPolicy::default(),
+            takeover: HumanTakeoverMonitor::default(),
+            stall_detector: StallDetector::default(),
+            duplicate_guard: DuplicateActionGuard::new(64),
+            revalidate_before_click: true,
         }
     }
 
@@ -202,6 +217,118 @@ impl AgentEnvironment {
     pub fn with_settle_delay(mut self, ms: u64) -> Self {
         self.settle_delay_ms = ms;
         self
+    }
+
+    /// Configures whether cached Set-of-Marks targets are revalidated (window bounds + UIPI + hit-test) right before clicking.
+    pub fn with_revalidate_before_click(mut self, enabled: bool) -> Self {
+        self.revalidate_before_click = enabled;
+        self
+    }
+
+    /// Sets a custom safety policy.
+    pub fn with_safety_policy(mut self, policy: SafetyPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    pub fn policy(&self) -> &SafetyPolicy {
+        &self.policy
+    }
+
+    pub fn policy_mut(&mut self) -> &mut SafetyPolicy {
+        &mut self.policy
+    }
+
+    pub fn set_policy(&mut self, policy: SafetyPolicy) {
+        self.policy = policy;
+    }
+
+    pub fn revalidate_before_click(&self) -> bool {
+        self.revalidate_before_click
+    }
+
+    pub fn set_revalidate_before_click(&mut self, enabled: bool) {
+        self.revalidate_before_click = enabled;
+    }
+
+    pub fn takeover(&self) -> &HumanTakeoverMonitor {
+        &self.takeover
+    }
+
+    pub fn takeover_mut(&mut self) -> &mut HumanTakeoverMonitor {
+        &mut self.takeover
+    }
+
+    pub fn stall_detector(&self) -> &StallDetector {
+        &self.stall_detector
+    }
+
+    pub fn stall_detector_mut(&mut self) -> &mut StallDetector {
+        &mut self.stall_detector
+    }
+
+    pub fn duplicate_guard(&self) -> &DuplicateActionGuard {
+        &self.duplicate_guard
+    }
+
+    pub fn duplicate_guard_mut(&mut self) -> &mut DuplicateActionGuard {
+        &mut self.duplicate_guard
+    }
+
+    /// Builds a live `ActionRiskContext` for evaluating safety guardrails on `action`.
+    pub fn build_risk_context(&self, action: &AgentAction) -> ActionRiskContext {
+        let fg = window::foreground_window().ok();
+        let (pid, title, class_name) = if let Some(ref w) = fg {
+            (w.pid, Some(w.title.clone()), Some(w.class_name.clone()))
+        } else if let Some(ref som) = self.last_som {
+            (som.pid, Some(som.title.clone()), None)
+        } else {
+            (0, None, None)
+        };
+        let app_name = window::process_name_for_pid(pid);
+        let control_label = match action {
+            AgentAction::ClickMark { mark_id, .. }
+            | AgentAction::DoubleClickMark { mark_id }
+            | AgentAction::RightClickMark { mark_id }
+            | AgentAction::FillMark { mark_id, .. } => self
+                .last_som
+                .as_ref()
+                .and_then(|s| s.find_by_mark(*mark_id))
+                .map(|e| e.name.clone()),
+            AgentAction::ClickName { name } => Some(name.clone()),
+            _ => None,
+        };
+        let check_password = self.policy.mode != SafetyMode::Permissive
+            && self.policy.guard_passwords
+            && matches!(
+                action,
+                AgentAction::TypeText { .. }
+                    | AgentAction::PasteText { .. }
+                    | AgentAction::FillMark { .. }
+                    | AgentAction::KeyPress { .. }
+                    | AgentAction::Hotkey { .. }
+                    | AgentAction::HotkeyStr { .. }
+            );
+        let is_password_field = if check_password {
+            edit::is_focused_password_field()
+        } else {
+            false
+        };
+        let has_tab_strip = self.last_som.as_ref().and_then(|s| {
+            if s.elements.iter().any(|e| e.control_type == "TabItem") {
+                Some(true)
+            } else {
+                None
+            }
+        });
+        ActionRiskContext {
+            app_name,
+            window_title: title,
+            window_class: class_name,
+            control_label,
+            is_password_field,
+            has_tab_strip,
+        }
     }
 
     /// Returns the most recent Set-of-Marks snapshot if available.
@@ -376,9 +503,38 @@ impl AgentEnvironment {
     }
 
     fn step_internal(&mut self, action: AgentAction, observe_after: bool) -> Result<StepResult> {
-        let (prev_hwnd, prev_title, prev_marks) = self.last_som.as_ref()
-            .map(|s| (s.hwnd, s.title.clone(), s.elements.len()))
-            .unwrap_or((0, String::new(), 0));
+        let step_start = Instant::now();
+        let (prev_hwnd, prev_pid, prev_title, prev_marks) = self.last_som.as_ref()
+            .map(|s| (s.hwnd, s.pid, s.title.clone(), s.elements.len()))
+            .unwrap_or((0, 0, String::new(), 0));
+
+        // 1. Human takeover check (zero-cost when disabled)
+        let cur_front_pid = window::foreground_window().ok().map(|w| w.pid);
+        self.takeover
+            .ensure_agent_control(if prev_pid != 0 { Some(prev_pid) } else { None }, cur_front_pid)?;
+
+        // 2. Safety policy evaluation
+        let risk_ctx = self.build_risk_context(&action);
+        if let PolicyDecision::Block {
+            category,
+            reason,
+            safer_alternative,
+        } = self.policy.evaluate_action(&action, &risk_ctx, false)
+        {
+            let mut msg = format!("[{}] {}", category.display_name(), reason);
+            if let Some(alt) = safer_alternative {
+                msg.push_str(&format!(" Safer alternative: {}", alt));
+            }
+            global_telemetry().record(
+                "step",
+                "policy_blocked",
+                step_start.elapsed().as_millis() as u64,
+                false,
+                None,
+                Some(&msg),
+            );
+            return Err(CuError::PolicyBlocked(msg));
+        }
 
         let message;
         let mut is_terminal = false;
@@ -390,13 +546,21 @@ impl AgentEnvironment {
                     let _ = self.observe();
                 }
                 if let Some(ref som) = self.last_som {
-                    if let Some(el) = som.find_by_mark(mark_id) {
-                        let mods = modifiers.unwrap_or_default();
-                        mouse::click_modified(MouseButton::Left, Some(el.center), &mods)?;
-                        message = format!("Clicked Mark [{:02}] \"{}\" at ({}, {})", mark_id, el.name, el.center.x, el.center.y);
+                    let el = if self.revalidate_before_click {
+                        som.revalidate_mark(mark_id, 12, false)
+                            .map_err(|r| CuError::StaleTarget(r.to_string()))?
                     } else {
-                        return Err(CuError::NotFound(format!("Mark ID [{}] not found in current perception snapshot", mark_id)));
-                    }
+                        som.find_by_mark(mark_id).ok_or_else(|| {
+                            CuError::NotFound(format!("Mark ID [{}] not found in current perception snapshot", mark_id))
+                        })?
+                    };
+                    let center = el.center;
+                    let name = el.name.clone();
+                    let mods = modifiers.unwrap_or_default();
+                    self.takeover.record_synthetic_pointer(center);
+                    mouse::click_modified(MouseButton::Left, Some(center), &mods)?;
+                    self.takeover.end_pointer_action();
+                    message = format!("Clicked Mark [{:02}] \"{}\" at ({}, {})", mark_id, name, center.x, center.y);
                 } else {
                     return Err(CuError::Internal("No perception snapshot available.".into()));
                 }
@@ -541,30 +705,32 @@ impl AgentEnvironment {
                     let _ = self.observe();
                 }
                 if let Some(ref som) = self.last_som {
-                    if let Some(el) = som.find_by_mark(mark_id) {
-                        let center = el.center;
-                        let name = el.name.clone();
-                        mouse::click(MouseButton::Left, Some(center))?;
-                        thread::sleep(Duration::from_millis(35));
-                        if clear.unwrap_or(true) {
-                            keyboard::combo_str("ctrl+a")?;
-                            thread::sleep(Duration::from_millis(15));
-                            keyboard::key_press("backspace")?;
-                            thread::sleep(Duration::from_millis(15));
-                        }
-                        if text.len() > 64 {
-                            keyboard::paste_text(&text)?;
-                        } else {
-                            keyboard::type_text(&text)?;
-                        }
-                        if submit.unwrap_or(false) {
-                            thread::sleep(Duration::from_millis(20));
-                            keyboard::key_press("enter")?;
-                        }
-                        message = format!("Filled Mark [{:02}] \"{}\" with {} chars (clear={}, submit={})", mark_id, name, text.len(), clear.unwrap_or(true), submit.unwrap_or(false));
+                    let el = if self.revalidate_before_click {
+                        som.revalidate_mark(mark_id, 12, false)
+                            .map_err(|r| CuError::StaleTarget(r.to_string()))?
                     } else {
-                        return Err(CuError::NotFound(format!("Mark ID [{}] not found", mark_id)));
+                        som.find_by_mark(mark_id).ok_or_else(|| {
+                            CuError::NotFound(format!("Mark ID [{}] not found", mark_id))
+                        })?
+                    };
+                    let center = el.center;
+                    let name = el.name.clone();
+                    self.takeover.record_synthetic_pointer(center);
+                    mouse::click(MouseButton::Left, Some(center))?;
+                    self.takeover.end_pointer_action();
+                    thread::sleep(Duration::from_millis(35));
+                    if clear.unwrap_or(true) {
+                        keyboard::combo_str("ctrl+a")?;
+                        thread::sleep(Duration::from_millis(15));
+                        keyboard::key_press("backspace")?;
+                        thread::sleep(Duration::from_millis(15));
                     }
+                    let route = edit::insert_focused_text(&text)?;
+                    if submit.unwrap_or(false) {
+                        thread::sleep(Duration::from_millis(20));
+                        keyboard::key_press("enter")?;
+                    }
+                    message = format!("Filled Mark [{:02}] \"{}\" with {} chars via {} (clear={}, submit={})", mark_id, name, text.len(), route, clear.unwrap_or(true), submit.unwrap_or(false));
                 } else {
                     return Err(CuError::Internal("No perception snapshot available.".into()));
                 }
@@ -633,6 +799,7 @@ impl AgentEnvironment {
 
             AgentAction::FocusWindow { title } => {
                 let win = window::find_window(&title)?;
+                self.takeover.record_own_activation();
                 window::focus_window(win.hwnd)?;
                 if !observe_after && self.last_som.as_ref().map(|s| s.hwnd) != Some(win.hwnd) {
                     let _ = self.observe_target(Some(win.hwnd), None);
@@ -704,6 +871,16 @@ impl AgentEnvironment {
             }
         }
 
+        self.takeover.record_synthetic_input();
+        global_telemetry().record(
+            "step",
+            if observe_after { "step" } else { "step_fast" },
+            step_start.elapsed().as_millis() as u64,
+            true,
+            None,
+            Some(&message),
+        );
+
         if !observe_after {
             let dummy_obs = Observation {
                 window_title: prev_title,
@@ -774,6 +951,21 @@ impl AgentEnvironment {
             if res.is_terminal {
                 println!("\n[TERMINAL STATE REACHED]");
                 return Ok(res.message);
+            }
+
+            let visual_hash = crate::pixel::region_visual_checksum(res.observation.window_rect)
+                .unwrap_or(0);
+            let (_changed, stalled) = self.stall_detector.record_state(
+                res.observation.window_hwnd,
+                &res.observation.window_title,
+                res.observation.marks.len(),
+                visual_hash,
+            );
+            if stalled {
+                return Err(CuError::Stalled(format!(
+                    "Stopped after {} consecutive steps with no observable UI or visual change on \"{}\"",
+                    self.stall_detector.consecutive_stalls, res.observation.window_title
+                )));
             }
 
             obs = res.observation;

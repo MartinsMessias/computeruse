@@ -207,11 +207,31 @@ enum Commands {
     Step { action: Option<String>, #[arg(long)] stdin: bool },
     /// Interactive Agent REPL loop (reads JSON action on stdin, emits JSON observation on stdout)
     Repl,
+    /// Environment diagnostics & UIPI/UIA/DPI health check
+    Doctor,
+    /// Inspect currently focused edit control or insert text directly via Win32 EM_REPLACESEL
+    FocusedEdit {
+        #[arg(long)]
+        insert: Option<String>,
+    },
+    /// Open Windows File Explorer and select/highlight a file or folder
+    Reveal { path: String },
+    /// Show session latency telemetry summary
+    Telemetry {
+        #[arg(long, default_value = "20")]
+        recent: usize,
+    },
     /// Run as a standard Model Context Protocol (MCP) server over stdio
     Mcp {
         /// Synchronize all MCP tool schemas directly to disk and exit
         #[arg(long)]
         sync: bool,
+        /// Optional JSONL file path to log step/tool latency timings (privacy-safe by default)
+        #[arg(long)]
+        timings: Option<String>,
+        /// Include raw text payloads in --timings JSONL output (disabled by default for privacy)
+        #[arg(long)]
+        timings_text: bool,
     },
 }
 
@@ -1122,7 +1142,42 @@ fn main() {
                 }
             }
         }
-        Commands::Mcp { sync } => {
+        Commands::Doctor => {
+            let rep = ComputerUse::diagnostics();
+            out(json!(rep));
+        }
+        Commands::FocusedEdit { insert } => {
+            if let Some(text) = insert {
+                match ComputerUse::insert_focused_text(&text) {
+                    Ok(route) => out(json!({"ok": true, "route": route, "chars": text.chars().count()})),
+                    Err(e) => err(e),
+                }
+            } else {
+                match ComputerUse::focused_edit() {
+                    Ok(info) => out(json!(info)),
+                    Err(e) => err(e),
+                }
+            }
+        }
+        Commands::Reveal { path } => match ComputerUse::reveal_in_explorer(&path) {
+            Ok(p) => out(json!({"ok": true, "revealed_path": p})),
+            Err(e) => err(e),
+        },
+        Commands::Telemetry { recent } => {
+            out(json!(ComputerUse::telemetry_summary(recent)));
+        }
+        Commands::Mcp {
+            sync,
+            timings,
+            timings_text,
+        } => {
+            if let Some(path) = timings {
+                if let Err(e) = computeruse::telemetry::global_telemetry()
+                    .configure_file(std::path::Path::new(&path), timings_text)
+                {
+                    eprintln!("[computeruse-mcp] Failed to open timings log '{}': {}", path, e);
+                }
+            }
             if sync {
                 match computeruse::mcp::sync_all_mcp_schemas() {
                     Ok(n) => {
