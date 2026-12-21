@@ -702,9 +702,9 @@ fn p1_safety_policy_takeover_and_mcp_tool_uniqueness() {
     assert!(matches!(err2, CuError::HumanTakeover(_)));
     env.takeover_mut().resume();
 
-    // 3. Verify all MCP tools are registered with unique names (67 tools)
+    // 3. Verify all MCP tools are registered with unique names (68 tools)
     let tools = computeruse::mcp::get_all_tools();
-    assert_eq!(tools.len(), 67, "Expected exactly 67 unique MCP tools");
+    assert_eq!(tools.len(), 68, "Expected exactly 68 unique MCP tools");
     let mut names = std::collections::HashSet::new();
     for t in &tools {
         let name = t.get("name").and_then(|v| v.as_str()).unwrap();
@@ -762,4 +762,49 @@ fn openskydive_motor_protocol_and_cursor_jpeg_capture() {
     let done_raw = "<|thought_start|>Task finished. DONE<|thought_end|><|action_start|>0 0 0<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>";
     let done_res = ex.execute_raw(done_raw).unwrap();
     assert!(done_res.ok && done_res.done && done_res.noop);
+}
+
+#[test]
+fn offline_intent_router_and_target_window_guards() {
+    // 1. Offline zero-LLM math & diagnostics intents
+    let calc = ComputerUse::run_intent("what is 84 times 36", false).unwrap();
+    assert_eq!(calc.model_calls, 0);
+    assert!(calc.message.contains("3024"));
+
+    let diag = ComputerUse::run_intent("check my setup", false).unwrap();
+    assert_eq!(diag.model_calls, 0);
+    assert!(diag.ok);
+
+    // 2. System security dialog classification in SafetyPolicy
+    let sec_policy = SafetyPolicy {
+        mode: SafetyMode::Guarded,
+        ..Default::default()
+    };
+    let sec_ctx = ActionRiskContext {
+        app_name: Some("PickerHost.exe".into()),
+        window_title: Some("Windows Security".into()),
+        window_class: Some("Shell_SystemDialog".into()),
+        ..Default::default()
+    };
+    let dec = sec_policy.evaluate_action(
+        &AgentAction::TypeText {
+            text: "never-type-here".into(),
+        },
+        &sec_ctx,
+        false,
+    );
+    assert!(matches!(
+        dec,
+        PolicyDecision::Block {
+            category: RiskCategory::SystemSecurityDialog,
+            ..
+        }
+    ));
+
+    // 3. Target-window guard rejects mismatched expected_hwnd cleanly without typing
+    let mismatch = ComputerUse::insert_focused_text_in_window("nope", Some(999_999_999));
+    assert!(matches!(
+        mismatch,
+        Err(CuError::StaleTarget(_)) | Err(CuError::PermissionDenied(_))
+    ));
 }

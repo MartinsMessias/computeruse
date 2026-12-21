@@ -50,6 +50,7 @@ pub enum RiskCategory {
     SettingOrPermissionChange,
     TerminalCommand,
     PasswordField,
+    SystemSecurityDialog,
     NonTabbedTabShortcut,
 }
 
@@ -64,6 +65,7 @@ impl RiskCategory {
                 | Self::SettingOrPermissionChange
                 | Self::TerminalCommand
                 | Self::PasswordField
+                | Self::SystemSecurityDialog
                 | Self::NonTabbedTabShortcut
         )
     }
@@ -79,6 +81,7 @@ impl RiskCategory {
             Self::SettingOrPermissionChange => "System setting or permission change",
             Self::TerminalCommand => "Terminal command execution",
             Self::PasswordField => "Password / credential field input",
+            Self::SystemSecurityDialog => "System security / credential dialog",
             Self::NonTabbedTabShortcut => "Tab shortcut on non-tabbed application",
         }
     }
@@ -292,6 +295,25 @@ fn contains_word_or_phrase(haystack: &str, needle: &str) -> bool {
         return before_ok && after_ok;
     }
     false
+}
+
+/// Returns `true` if the target context represents a Windows system security / credential dialog.
+pub fn is_system_security_context(ctx: &ActionRiskContext) -> bool {
+    let cls = ctx.window_class.as_deref().unwrap_or("").to_lowercase();
+    let title = ctx.window_title.as_deref().unwrap_or("").to_lowercase();
+    let app = ctx
+        .app_name
+        .as_deref()
+        .map(normalize_app_key)
+        .unwrap_or_default();
+    cls == "shell_systemdialog"
+        || cls == "shell_systemdialogproxy"
+        || cls.contains("credential dialog")
+        || app == "credentialuibroker"
+        || title == "windows security"
+        || title == "segurança do windows"
+        || title.contains("user account control")
+        || title.contains("controle de conta de usuário")
 }
 
 /// Returns `true` if the target context represents a Windows command-line terminal.
@@ -535,6 +557,15 @@ impl SafetyPolicy {
         let mut category = RiskCategory::StandardInput;
         let mut risk_note: Option<String> = None;
 
+        // 0. System security / credential dialog guard (e.g., Windows Security / UAC / PickerHost)
+        if is_system_security_context(ctx) {
+            category = RiskCategory::SystemSecurityDialog;
+            risk_note = Some(format!(
+                "Foreground window is system security dialog \"{}\".",
+                ctx.window_title.as_deref().unwrap_or("Windows Security")
+            ));
+        }
+
         // 1. Password field protection for keyboard/fill input
         let is_text_or_key = matches!(
             action,
@@ -545,7 +576,11 @@ impl SafetyPolicy {
                 | AgentAction::Hotkey { .. }
                 | AgentAction::HotkeyStr { .. }
         );
-        if self.guard_passwords && ctx.is_password_field && is_text_or_key {
+        if category == RiskCategory::StandardInput
+            && self.guard_passwords
+            && ctx.is_password_field
+            && is_text_or_key
+        {
             category = RiskCategory::PasswordField;
             risk_note = Some("Focused control is a password / credential field.".into());
         }

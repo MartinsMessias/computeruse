@@ -839,6 +839,7 @@ impl AgentEnvironment {
                             CuError::NotFound(format!("Mark ID [{}] not found", mark_id))
                         })?
                     };
+                    let target_hwnd = som.hwnd;
                     let center = el.center;
                     let name = el.name.clone();
                     self.takeover.record_synthetic_pointer(center);
@@ -851,7 +852,7 @@ impl AgentEnvironment {
                         keyboard::key_press("backspace")?;
                         thread::sleep(Duration::from_millis(15));
                     }
-                    let route = edit::insert_focused_text(&text)?;
+                    let route = edit::insert_focused_text_in_window(&text, Some(target_hwnd))?;
                     if submit.unwrap_or(false) {
                         thread::sleep(Duration::from_millis(20));
                         keyboard::key_press("enter")?;

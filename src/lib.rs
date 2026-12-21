@@ -25,6 +25,7 @@ pub mod desktop;
 pub mod diagnostics;
 pub mod edit;
 pub mod error;
+pub mod intent;
 pub mod keyboard;
 pub mod launch;
 pub mod mcp;
@@ -49,6 +50,7 @@ pub use canvas::DynamicCanvas;
 pub use diagnostics::DiagnosticsReport;
 pub use edit::FocusedEditInfo;
 pub use error::{CuError, Result};
+pub use intent::{IntentPlan, IntentResult};
 pub use motor::{ChunkPlan, MotorActResult, MotorAction, MotorExecutor};
 pub use pixel::{NormalizedRegion, PixelDiff};
 pub use policy::{ActionRiskContext, PolicyDecision, RiskCategory, SafetyMode, SafetyPolicy};
@@ -195,6 +197,9 @@ impl ComputerUse {
     }
     pub fn focus_window(hwnd: isize) -> Result<()> {
         window::focus_window(hwnd)
+    }
+    pub fn focus_window_verified(hwnd: isize) -> Result<()> {
+        window::focus_window_verified(hwnd)
     }
     pub fn focus_by_title(title: &str) -> Result<WindowInfo> {
         window::focus_by_title(title)
@@ -389,6 +394,15 @@ impl ComputerUse {
     }
     pub fn insert_focused_text(text: &str) -> Result<String> {
         edit::insert_focused_text(text)
+    }
+    pub fn insert_focused_text_in_window(
+        text: &str,
+        expected_hwnd: Option<isize>,
+    ) -> Result<String> {
+        edit::insert_focused_text_in_window(text, expected_hwnd)
+    }
+    pub fn run_intent(command: &str, dry_run: bool) -> Result<IntentResult> {
+        intent::run_intent(command, dry_run)
     }
     pub fn telemetry_summary(recent_limit: usize) -> TelemetrySummary {
         telemetry::global_telemetry().summary(recent_limit)

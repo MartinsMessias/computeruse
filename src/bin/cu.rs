@@ -318,6 +318,14 @@ enum Commands {
     FocusedEdit {
         #[arg(long)]
         insert: Option<String>,
+        #[arg(long)]
+        hwnd: Option<isize>,
+    },
+    /// Run an everyday command offline (0 LLM calls, <1ms parser): math, apps, shortcuts, clicks, diagnostics
+    Do {
+        command: String,
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Open Windows File Explorer and select/highlight a file or folder
     Reveal { path: String },
@@ -1648,9 +1656,9 @@ fn main() {
             let rep = ComputerUse::diagnostics();
             out(json!(rep));
         }
-        Commands::FocusedEdit { insert } => {
+        Commands::FocusedEdit { insert, hwnd } => {
             if let Some(text) = insert {
-                match ComputerUse::insert_focused_text(&text) {
+                match ComputerUse::insert_focused_text_in_window(&text, hwnd) {
                     Ok(route) => {
                         out(json!({"ok": true, "route": route, "chars": text.chars().count()}))
                     }
@@ -1663,6 +1671,10 @@ fn main() {
                 }
             }
         }
+        Commands::Do { command, dry_run } => match ComputerUse::run_intent(&command, dry_run) {
+            Ok(res) => out(json!(res)),
+            Err(e) => err(e),
+        },
         Commands::Reveal { path } => match ComputerUse::reveal_in_explorer(&path) {
             Ok(p) => out(json!({"ok": true, "revealed_path": p})),
             Err(e) => err(e),

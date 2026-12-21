@@ -213,6 +213,54 @@ pub fn focus_window(hwnd: isize) -> Result<()> {
     }
 }
 
+/// Returns `true` if `win` is a Windows system security, credential, or UAC modal dialog
+/// (`Shell_SystemDialog`, `Credential Dialog Xaml Host`, "Windows Security", "User Account Control").
+pub fn is_system_security_dialog(win: &WindowInfo) -> bool {
+    let cls = win.class_name.to_lowercase();
+    let title = win.title.to_lowercase();
+    cls == "shell_systemdialog"
+        || cls == "shell_systemdialogproxy"
+        || cls.contains("credential dialog")
+        || title == "windows security"
+        || title == "segurança do windows"
+        || title.contains("user account control")
+        || title.contains("controle de conta de usuário")
+}
+
+/// Focuses `hwnd` and verifies that Windows actually transferred foreground focus to `hwnd`
+/// (or a window belonging to the same process). Fails cleanly with `CuError::PermissionDenied`
+/// if a system security dialog is locking focus, or `CuError::StaleTarget` if focus stayed elsewhere.
+pub fn focus_window_verified(hwnd: isize) -> Result<()> {
+    let target = find_window_by_hwnd(hwnd)?;
+    focus_window(hwnd)?;
+    for _ in 0..6 {
+        if let Ok(fg) = foreground_window() {
+            if fg.hwnd == hwnd || (target.pid != 0 && fg.pid == target.pid) {
+                return Ok(());
+            }
+            if is_system_security_dialog(&fg) {
+                return Err(CuError::PermissionDenied(format!(
+                    "Cannot focus \"{}\" (HWND {}): blocked by foreground system security dialog \"{}\" (class '{}', PID {}). Dismiss or complete the security dialog first.",
+                    target.title, hwnd, fg.title, fg.class_name, fg.pid
+                )));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let actual = foreground_window()
+        .map(|w| {
+            format!(
+                "\"{}\" (HWND {}, class '{}')",
+                w.title, w.hwnd, w.class_name
+            )
+        })
+        .unwrap_or_else(|_| "unknown".into());
+    Err(CuError::StaleTarget(format!(
+        "Focus did not transfer to \"{}\" (HWND {}); foreground remained {}",
+        target.title, hwnd, actual
+    )))
+}
+
 pub fn focus_by_title(title_contains: &str) -> Result<WindowInfo> {
     let w = find_window(title_contains)?;
     focus_window(w.hwnd)?;
@@ -498,9 +546,14 @@ pub fn save_file_dialog(path: &str, timeout_ms: u64) -> Result<()> {
     Ok(())
 }
 
-/// Detecta se a janela alvo especificada ou ativa está temporariamente bloqueada por um diálogo modal (#32770).
-/// Se estiver bloqueada, retorna as informações do diálogo modal bloqueador.
+/// Detects whether the target or active window is blocked by a modal dialog (`#32770`)
+/// or an active Windows system security / credential dialog (`Shell_SystemDialog`).
 pub fn get_blocking_modal(target_hwnd: isize) -> Result<Option<WindowInfo>> {
+    if let Ok(fg) = foreground_window() {
+        if fg.hwnd != target_hwnd && is_system_security_dialog(&fg) {
+            return Ok(Some(fg));
+        }
+    }
     let wins = list_windows(true)?;
     let target = if target_hwnd != 0 {
         find_window_by_hwnd(target_hwnd).ok()
@@ -510,9 +563,9 @@ pub fn get_blocking_modal(target_hwnd: isize) -> Result<Option<WindowInfo>> {
 
     let target_pid = target.map(|w| w.pid).unwrap_or(0);
     for w in wins {
-        if w.class_name == "#32770"
-            && (target_pid == 0 || w.pid == target_pid)
-            && w.hwnd != target_hwnd
+        if w.hwnd != target_hwnd
+            && ((w.class_name == "#32770" && (target_pid == 0 || w.pid == target_pid))
+                || is_system_security_dialog(&w))
         {
             return Ok(Some(w));
         }

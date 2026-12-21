@@ -1218,11 +1218,12 @@ pub fn get_all_tools() -> Vec<Value> {
         }),
         json!({
             "name": "cu_focused_edit",
-            "description": "Inspect the currently focused text/edit control (text preview with password redaction, selection range, is_password, is_read_only, route) or insert text directly via Win32 EM_REPLACESEL fast path (preserving native Undo and clipboard).",
+            "description": "Inspect the currently focused text/edit control (text preview with password redaction, selection range, is_password, is_read_only, route) or insert text directly via Win32 EM_REPLACESEL fast path (refusing system security dialogs and verifying optional expected_hwnd).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "insert_text": { "type": "string", "description": "Optional text to insert into the focused edit control via EM_REPLACESEL fast path (with safe fallback)" }
+                    "insert_text": { "type": "string", "description": "Optional text to insert into the focused edit control via EM_REPLACESEL fast path (with safe fallback)" },
+                    "expected_hwnd": { "type": "integer", "description": "Optional target window HWND; aborts insertion with StaleTarget if foreground focus is on a different window" }
                 }
             }
         }),
@@ -1262,6 +1263,18 @@ pub fn get_all_tools() -> Vec<Value> {
                     "human_stop": { "type": "boolean", "description": "Abort if human moves pointer away (default: true)", "default": true }
                 },
                 "required": ["raw"]
+            }
+        }),
+        json!({
+            "name": "cu_do",
+            "description": "Execute an everyday natural-language desktop command (EN or PT) offline with zero model calls (<1ms local parser): math ('what is 84 times 36', 'open calculator and add 2 and 2'), app launch/switch, tabbed-app guarded shortcuts ('new tab', 'close this tab'), scroll, snap, named UIA clicks, audio volume/mute, reveal file, or diagnostics.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "Everyday desktop command in English or Portuguese" },
+                    "dry_run": { "type": "boolean", "description": "Parse and return the deterministic plan without executing any OS action (default: false)", "default": false }
+                },
+                "required": ["command"]
             }
         }),
         json!({
@@ -3328,8 +3341,12 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
 
             "cu_focused_edit" => {
                 if let Some(text) = args.get("insert_text").and_then(|v| v.as_str()) {
-                    let route =
-                        crate::edit::insert_focused_text(text).map_err(|e| e.to_string())?;
+                    let expected_hwnd = args
+                        .get("expected_hwnd")
+                        .and_then(|v| v.as_i64())
+                        .map(|h| h as isize);
+                    let route = crate::edit::insert_focused_text_in_window(text, expected_hwnd)
+                        .map_err(|e| e.to_string())?;
                     Ok(json!({
                         "success": true,
                         "inserted_chars": text.chars().count(),
@@ -3389,6 +3406,19 @@ fn handle_tools_call(id: Value, params: Value, env: &mut AgentEnvironment) -> Js
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true);
                 let res = ex.execute_raw(raw).map_err(|e| e.to_string())?;
+                Ok(json!(res))
+            }
+
+            "cu_do" => {
+                let command = args
+                    .get("command")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing 'command' argument")?;
+                let dry_run = args
+                    .get("dry_run")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let res = crate::intent::run_intent(command, dry_run).map_err(|e| e.to_string())?;
                 Ok(json!(res))
             }
 

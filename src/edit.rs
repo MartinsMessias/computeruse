@@ -298,15 +298,41 @@ pub fn inspect_focused_edit() -> Result<FocusedEditInfo> {
 }
 
 /// Inserts `text` into the currently focused control using the fastest safe route:
-/// 1. For writable, non-password classic Win32 `Edit`/`RichEdit` controls, sends `EM_REPLACESEL`
+/// 1. Refuses to type into system security dialogs (`Windows Security` / `Shell_SystemDialog`)
+///    and, when `expected_hwnd` is provided, verifies that the foreground window still matches
+///    `expected_hwnd` (or its PID) so text can never leak into an unexpected window.
+/// 2. For writable, non-password classic Win32 `Edit`/`RichEdit` controls, sends `EM_REPLACESEL`
 ///    via `SendMessageTimeoutW` (500ms) — replacing only the selection and preserving native Undo
 ///    without touching the user's clipboard.
-/// 2. For all other controls (WinUI 3, browsers, Electron, etc.), falls back to non-destructive
+/// 3. For all other controls (WinUI 3, browsers, Electron, etc.), falls back to non-destructive
 ///    `paste_text` (when > 48 chars) or `type_text`.
 ///
 /// Returns the insertion route used (`"win32_edit"`, `"paste"`, or `"type"`).
-pub fn insert_focused_text(text: &str) -> Result<String> {
+pub fn insert_focused_text_in_window(text: &str, expected_hwnd: Option<isize>) -> Result<String> {
     let _ = crate::desktop::attach_thread_to_input_desktop();
+
+    // Guard 1: Verify foreground window identity & refuse system security dialogs
+    if let Ok(fg_info) = crate::window::foreground_window() {
+        if crate::window::is_system_security_dialog(&fg_info) {
+            return Err(CuError::PermissionDenied(format!(
+                "Refusing to insert text into foreground system security dialog \"{}\" (class '{}', PID {}).",
+                fg_info.title, fg_info.class_name, fg_info.pid
+            )));
+        }
+        if let Some(exp_hwnd) = expected_hwnd.filter(|&h| h != 0) {
+            let exp_pid = crate::window::find_window_by_hwnd(exp_hwnd)
+                .map(|w| w.pid)
+                .unwrap_or(0);
+            if fg_info.hwnd != exp_hwnd && (exp_pid == 0 || fg_info.pid != exp_pid) {
+                return Err(CuError::StaleTarget(format!(
+                    "Expected foreground HWND {} (PID {}), but active window is \"{}\" (HWND {}, PID {}). Aborting text insertion to avoid typing into the wrong window.",
+                    exp_hwnd, exp_pid, fg_info.title, fg_info.hwnd, fg_info.pid
+                )));
+            }
+        }
+        crate::desktop::ensure_can_drive_window(fg_info.hwnd)?;
+    }
+
     unsafe {
         let fg = GetForegroundWindow();
         if !fg.0.is_null() {
@@ -362,4 +388,9 @@ pub fn insert_focused_text(text: &str) -> Result<String> {
         crate::keyboard::type_text(text)?;
         Ok("type".into())
     }
+}
+
+/// Inserts `text` into the currently focused control (refusing system security dialogs).
+pub fn insert_focused_text(text: &str) -> Result<String> {
+    insert_focused_text_in_window(text, None)
 }
