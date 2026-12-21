@@ -76,7 +76,7 @@ computeruse/
 │   └── bin/
 │       └── cu.rs       # Clap CLI binary (`cu`) + Compact Action DSL parser
 ├── tests/
-│   └── integration.rs  # Comprehensive Windows OS integration test suite (26 tests)
+│   └── integration.rs  # Comprehensive Windows OS integration test suite (40 tests)
 ├── examples/           # 13 standalone Rust examples (`01_screen.rs` .. `autonomous_agent.rs`)
 ├── README.md           # User & MCP documentation
 ├── AGENTS.md           # Engineering playbook for AI agents & contributors
@@ -95,7 +95,7 @@ Before committing or pushing any changes, run all quality gates locally:
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 
-# 2. Unit & full integration test battery (12 unit + 38 integration tests)
+# 2. Unit & full integration test battery (17 unit + 40 integration tests)
 cargo test --lib
 cargo test --test integration -- --test-threads=1
 

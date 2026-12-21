@@ -12,7 +12,7 @@ It gives AI agents (Claude Desktop, Claude Code, Cursor, Windsurf, Google Antigr
 
 > **Documentation & LLM Index:**
 > - [Architecture & The 4 Pillars (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
-> - [Concise LLM Context (`llms.txt`)](llms.txt) | [Full 66-Tool Technical Reference (`llms-full.txt`)](llms-full.txt)
+> - [Concise LLM Context (`llms.txt`)](llms.txt) | [Full 68-Tool Technical Reference (`llms-full.txt`)](llms-full.txt)
 > - [Parity & Technical Audit (`docs/parity-audit.md`)](docs/parity-audit.md) | [Architecture Decisions (`DECISIONS.md`)](DECISIONS.md)
 > - [Contributor & Agent Playbook (`AGENTS.md`)](AGENTS.md)
 
